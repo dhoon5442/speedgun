@@ -823,6 +823,14 @@
       return (Math.round(n * 100) / 100) + " m";
     }
 
+    // 작은 물체(공)는 소수점을 더 보여 줍니다: 0.073 m
+    function formatLen(v) {
+      const n = Number(v) || 0;
+      if (n < 0.1) return (Math.round(n * 1000) / 1000) + " m";
+      if (n < 1) return (Math.round(n * 100) / 100) + " m";
+      return (Math.round(n * 100) / 100) + " m";
+    }
+
     function median(arr) {
       const a = arr.slice().sort((x, y) => x - y);
       if (!a.length) return 0;
@@ -870,7 +878,7 @@
       modeCarBtn.setAttribute("aria-pressed", String(isCar));
       modeBallBtn.classList.toggle("active", !isCar);
       modeBallBtn.setAttribute("aria-pressed", String(!isCar));
-      objLenLabel.textContent = formatM(currentObject().len);
+      objLenLabel.textContent = formatLen(currentObject().len);
       hudUnit.textContent = method === "auto" ? "km/h · 자동 추적" : "km/h · 최근 측정";
       if (method === "lines") simBtn.textContent = cfg.simLabel;
     }
@@ -896,7 +904,7 @@
             x.classList.toggle("active", x.dataset.key === objectKey);
           });
           resetAutoState();
-          objLenLabel.textContent = formatM(o.len);
+          objLenLabel.textContent = formatLen(o.len);
           if (!running && !sim && !triggerState) setStatus("", "대기 중");
         });
         objectGrid.appendChild(b);
