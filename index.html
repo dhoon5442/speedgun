@@ -1355,7 +1355,7 @@
       const tr = {
         id: ai.nextId++,
         label: det.label,
-        objKey,
+        objKey: objectKey,
         frames: [makeFrame(det, t)],
         missed: 0,
         lastT: t,
@@ -2029,7 +2029,16 @@
       const now = performance.now();
       const alive = running || !!sim || now < simTailUntil;
       if (!alive) { rafId = null; return; }
+      try {
+        runFrame(now);
+      } catch (err) {
+        // 한 프레임의 오류가 루프를 통째로 멈추지 않게
+        window.__speedgunFrameError = String((err && err.message) || err);
+      }
+      rafId = requestAnimationFrame(processFrame);
+    }
 
+    function runFrame(now) {
       const cfg = MODE_CFG[mode];
 
       ctx.fillStyle = "#0b0f14";
@@ -2145,8 +2154,6 @@
           else setStatus("", "대기 중");
         }
       }
-
-      rafId = requestAnimationFrame(processFrame);
     }
 
     // ══════════════ 카메라 ══════════════
