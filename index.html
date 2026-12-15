@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1419" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>웹캠 스피드건 (Speed Gun)</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a222d;
+      --border: #2a3646;
+      --text: #eef3f8;
+      --muted: #8fa3b8;
+      --accent: #38bdf8;
+      --line-a: #3b82f6;
+      --line-b: #ef4444;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: clamp(10px, 3vw, 16px);
+      padding-bottom: calc(clamp(10px, 3vw, 16px) + env(safe-area-inset-bottom));
+      padding-left: calc(clamp(10px, 3vw, 16px) + env(safe-area-inset-left));
+      padding-right: calc(clamp(10px, 3vw, 16px) + env(safe-area-inset-right));
+      overflow-x: hidden;
+    }
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 16px;
+      align-items: start;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: clamp(12px, 3vw, 16px);
+      min-width: 0;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(17px, 4.6vw, 20px);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      line-height: 1.25;
+    }
+    .sub {
+      margin: 0 0 12px;
+      font-size: clamp(12px, 3.3vw, 13px);
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .sub strong { color: var(--text); }
+    .tip {
+      display: block;
+      margin-top: 6px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: #bae6fd;
+      font-size: clamp(11px, 3.1vw, 12.5px);
+      line-height: 1.4;
+    }
+
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #06080b;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    /* display:none 대신 화면 밖으로 숨깁니다 (iOS Safari에서 drawImage가 안 되는 경우 방지) */
+    video {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      left: 0;
+      top: 0;
+      opacity: 0.01;
+      pointer-events: none;
+    }
+
+    .speed-hud {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(10, 14, 20, 0.82);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px;
+      padding: 8px 12px;
+      text-align: right;
+      min-width: 118px;
+      max-width: 48%;
+    }
+    .speed-hud .val {
+      font-size: clamp(26px, 8vw, 36px);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      color: var(--accent);
+    }
+    .speed-hud .unit {
+      font-size: clamp(10px, 2.9vw, 12px);
+      color: var(--muted);
+      margin-top: 4px;
+      white-space: nowrap;
+    }
+    .status-pill {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(10, 14, 20, 0.82);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: clamp(10.5px, 3vw, 12px);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      max-width: calc(100% - 140px);
+    }
+    .status-pill span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex: 0 0 auto;
+    }
+    .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .dot.arm { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: #243040;
+      color: var(--text);
+      padding: 0 14px;
+      min-height: 44px;
+      border-radius: 8px;
+      font-size: clamp(12.5px, 3.4vw, 13px);
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      touch-action: manipulation;
+      white-space: nowrap;
+    }
+    button:hover { background: #2d3b4e; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.primary {
+      background: #0284c7;
+      border-color: #0ea5e9;
+    }
+    button.primary:hover:not(:disabled) { background: #0369a1; }
+    button.danger {
+      background: #7f1d1d;
+      border-color: #b91c1c;
+    }
+    button.danger:hover { background: #991b1b; }
+
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-size: clamp(12px, 3.3vw, 13px);
+      color: var(--muted);
+      margin-bottom: 6px;
+      line-height: 1.35;
+    }
+    .field label strong { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    input[type="number"], input[type="range"], select {
+      width: 100%;
+      font-family: inherit;
+    }
+    input[type="number"], select {
+      background: #10161e;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 15px;
+      min-height: 42px;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 30px;
+      background: transparent;
+      margin: 0;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #2c3a4c;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 26px;
+      height: 26px;
+      margin-top: -10px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #0b1117;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #2c3a4c;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #0b1117;
+    }
+
+    .log-list {
+      max-height: 250px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .log-item {
+      background: #121821;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .log-item .kmh {
+      font-size: clamp(14px, 4vw, 16px);
+      font-weight: 700;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .log-item .meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .empty-log { font-size: 12px; color: var(--muted); }
+
+    .err-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      font-size: 12px;
+      display: none;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+
+    /* ── 좁은 화면(휴대폰 세로) ── */
+    @media (max-width: 900px) {
+      .container { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 600px) {
+      h1 { gap: 6px; }
+      .speed-hud {
+        top: auto;
+        bottom: 10px;
+        right: 10px;
+        padding: 6px 10px;
+        min-width: 96px;
+      }
+      .speed-hud .unit { margin-top: 2px; }
+      .status-pill {
+        top: 8px;
+        left: 8px;
+        max-width: calc(100% - 16px);
+      }
+      /* 버튼은 2×2 그리드로 — 겹치거나 잘리지 않게 */
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .controls button {
+        width: 100%;
+        padding: 0 8px;
+        font-size: 13px;
+      }
+      .field { margin-bottom: 16px; }
+      .log-list { max-height: 220px; }
+    }
+    @media (max-width: 360px) {
+      .controls button { font-size: 12px; }
+      .speed-hud { min-width: 84px; }
+    }
+    /* 가로로 눕혔을 때(휴대폰 랜드스케이프) */
+    @media (max-height: 430px) and (orientation: landscape) {
+      body { padding-top: 8px; }
+      h1 { display: none; }
+      .sub { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>📷 웹캠 스피드건</h1>
+      <p class="sub">
+        파란선(A)과 빨간선(B) 사이의 <strong>실제 거리(m)</strong>를 입력한 뒤 카메라를 켜세요.
+        움직이는 차량이 두 선을 차례로 통과하면 통과 시간으로 시속(km/h)을 자동 계산합니다.
+        <span class="tip">💡 휴대폰은 거치대 등에 고정하고 차를 측면에서 비추면 정확도가 높습니다.</span>
+      </p>
+
+      <div class="stage-wrap" id="stageWrap">
+        <video id="video" playsinline muted autoplay webkit-playsinline></video>
+        <canvas id="canvas" width="960" height="540"></canvas>
+        <div class="status-pill">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">대기 중</span>
+        </div>
+        <div class="speed-hud">
+          <div class="val" id="speedVal">--</div>
+          <div class="unit">km/h · 최근 측정</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="primary" id="startBtn" type="button">카메라 시작</button>
+        <button id="stopBtn" type="button" disabled>정지</button>
+        <button id="simBtn" type="button">테스트 차량 통과</button>
+        <button class="danger" id="clearBtn" type="button">기록 비우기</button>
+      </div>
+      <div class="err-box" id="errBox"></div>
+    </div>
+
+    <div class="card">
+      <div class="field">
+        <label for="cameraSelect"><span>카메라 선택</span></label>
+        <select id="cameraSelect">
+          <option value="">기본 (후면 카메라)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="distanceInput"><span>A선 ↔ B선 실제 거리 (m)</span><strong id="distLabel">10 m</strong></label>
+        <input type="number" id="distanceInput" value="10" min="1" max="500" step="0.5" inputmode="decimal" />
+      </div>
+
+      <div class="field">
+        <label for="lineASlider"><span style="color:#60a5fa;">파란선 (A) 위치</span><strong id="lineALabel">25%</strong></label>
+        <input type="range" id="lineASlider" min="5" max="85" value="25" />
+      </div>
+
+      <div class="field">
+        <label for="lineBSlider"><span style="color:#f87171;">빨간선 (B) 위치</span><strong id="lineBLabel">75%</strong></label>
+        <input type="range" id="lineBSlider" min="15" max="95" value="75" />
+      </div>
+
+      <div class="field">
+        <label for="sensSlider"><span>움직임 감지 민감도</span><strong id="sensLabel">보통 (22)</strong></label>
+        <input type="range" id="sensSlider" min="8" max="60" value="22" />
+      </div>
+
+      <div class="field">
+        <label><span>측정 기록</span><strong id="maxSpeedLabel">최고 -- km/h</strong></label>
+        <div class="log-list" id="logList">
+          <div class="empty-log">아직 측정된 기록이 없습니다.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const video = document.getElementById("video");
+    const stageWrap = document.getElementById("stageWrap");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const simBtn = document.getElementById("simBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const cameraSelect = document.getElementById("cameraSelect");
+    const distanceInput = document.getElementById("distanceInput");
+    const lineASlider = document.getElementById("lineASlider");
+    const lineBSlider = document.getElementById("lineBSlider");
+    const sensSlider = document.getElementById("sensSlider");
+    const distLabel = document.getElementById("distLabel");
+    const lineALabel = document.getElementById("lineALabel");
+    const lineBLabel = document.getElementById("lineBLabel");
+    const sensLabel = document.getElementById("sensLabel");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const speedVal = document.getElementById("speedVal");
+    const logList = document.getElementById("logList");
+    const maxSpeedLabel = document.getElementById("maxSpeedLabel");
+    const errBox = document.getElementById("errBox");
+
+    let stream = null;
+    let rafId = null;
+    let running = false;
+    let simActive = false;
+    let simX = -80;
+    let wakeLock = null;
+    let lastGoodDeviceId = "";
+
+    // 이전 프레임 그레이스케일 버퍼 (가로 320px로 축소해 빠르게 연산)
+    const offCanvas = document.createElement("canvas");
+    const offCtx = offCanvas.getContext("2d", { willReadFrequently: true });
+    let BW = 320, BH = 180;
+    let prevGray = null;
+
+    // 감지 상태
+    let triggerState = null; // { side: 'A'|'B', time: number }
+    let lastTriggerA = 0;
+    let lastTriggerB = 0;
+    let logs = [];
+
+    function showError(msg) {
+      errBox.textContent = msg;
+      errBox.style.display = msg ? "block" : "none";
+    }
+
+    function setStatus(mode, text) {
+      statusDot.className = "dot" + (mode ? " " + mode : "");
+      statusText.textContent = text;
+    }
+
+    function idleStatus() {
+      if (running) setStatus("live", "감지 중");
+      else setStatus("", "대기 중");
+    }
+
+    distanceInput.addEventListener("input", () => {
+      distLabel.textContent = (distanceInput.value || 0) + " m";
+    });
+    lineASlider.addEventListener("input", () => {
+      if (Number(lineASlider.value) >= Number(lineBSlider.value) - 5) {
+        lineASlider.value = Math.max(Number(lineASlider.min), Number(lineBSlider.value) - 5);
+      }
+      lineALabel.textContent = lineASlider.value + "%";
+    });
+    lineBSlider.addEventListener("input", () => {
+      if (Number(lineBSlider.value) <= Number(lineASlider.value) + 5) {
+        lineBSlider.value = Math.min(Number(lineBSlider.max), Number(lineASlider.value) + 5);
+      }
+      lineBLabel.textContent = lineBSlider.value + "%";
+    });
+    sensSlider.addEventListener("input", () => {
+      const v = Number(sensSlider.value);
+      const tag = v < 16 ? "민감" : v > 32 ? "둔감" : "보통";
+      sensLabel.textContent = `${tag} (${v})`;
+    });
+
+    // 감지 계산용 축소 버퍼는 화면 비율을 따라갑니다 (세로 영상도 왜곡 없이)
+    function setupBuffers() {
+      const ar = canvas.height / Math.max(1, canvas.width);
+      BH = Math.max(120, Math.min(400, Math.round(BW * ar)));
+      offCanvas.width = BW;
+      offCanvas.height = BH;
+      prevGray = null;
+    }
+
+    function fitCanvasToVideo() {
+      const vw = video.videoWidth || 0;
+      const vh = video.videoHeight || 0;
+      if (!vw || !vh) return;
+      const cw = Math.min(1280, vw);
+      const ch = Math.round(cw * vh / vw);
+      canvas.width = cw;
+      canvas.height = ch;
+      stageWrap.style.aspectRatio = vw + " / " + vh;
+      setupBuffers();
+    }
+
+    async function loadCameras(preserveId) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter(d => d.kind === "videoinput");
+        cameraSelect.innerHTML = "";
+        const def = document.createElement("option");
+        def.value = "";
+        def.textContent = "기본 (후면 카메라)";
+        cameraSelect.appendChild(def);
+        cams.forEach((c, idx) => {
+          const opt = document.createElement("option");
+          opt.value = c.deviceId;
+          opt.textContent = c.label || `카메라 ${idx + 1}`;
+          cameraSelect.appendChild(opt);
+        });
+        const want = preserveId || "";
+        if (want && cams.some(c => c.deviceId === want)) {
+          cameraSelect.value = want;
+        } else {
+          cameraSelect.value = "";
+        }
+      } catch (e) {}
+    }
+
+    function addLog(kmh, dir, dtSec) {
+      const now = new Date();
+      const tStr = now.toTimeString().slice(0, 8);
+      logs.unshift({ kmh, dir, dtSec, tStr });
+      if (logs.length > 30) logs.pop();
+
+      speedVal.textContent = kmh.toFixed(1);
+      const max = Math.max(...logs.map(l => l.kmh));
+      maxSpeedLabel.textContent = `최고 ${max.toFixed(1)} km/h`;
+
+      logList.innerHTML = logs.map(l => `
+        <div class="log-item">
+          <div>
+            <div><strong>${l.dir}</strong> · ${l.dtSec.toFixed(2)}초</div>
+            <div class="meta">${l.tStr}</div>
+          </div>
+          <div class="kmh">${l.kmh.toFixed(1)} km/h</div>
+        </div>
+      `).join("");
+    }
+
+    function analyzeZone(gray, xCenterRatio, threshold) {
+      const cx = Math.round(BW * xCenterRatio);
+      const halfW = 4;
+      const xStart = Math.max(0, cx - halfW);
+      const xEnd = Math.min(BW - 1, cx + halfW);
+      const yStart = Math.round(BH * 0.15);
+      const yEnd = Math.round(BH * 0.85);
+
+      let changed = 0;
+      let total = 0;
+      for (let y = yStart; y < yEnd; y++) {
+        const row = y * BW;
+        for (let x = xStart; x <= xEnd; x++) {
+          const idx = row + x;
+          if (Math.abs(gray[idx] - prevGray[idx]) > threshold) changed++;
+          total++;
+        }
+      }
+      return (changed / Math.max(1, total)) > 0.12;
+    }
+
+    function processFrame() {
+      if (!running && !simActive) { rafId = null; return; }
+
+      ctx.fillStyle = "#0b0f14";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (running && video.readyState >= 2) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      } else if (simActive) {
+        // 테스트 배경 도로 + 이동 차량
+        const roadTop = canvas.height * 0.41;
+        const roadH = canvas.height * 0.3;
+        ctx.fillStyle = "#1c2430";
+        ctx.fillRect(0, roadTop, canvas.width, roadH);
+        ctx.strokeStyle = "#eab308";
+        ctx.setLineDash([28, 22]);
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, roadTop + roadH / 2);
+        ctx.lineTo(canvas.width, roadTop + roadH / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        simX += canvas.width / 68;
+        const carW = canvas.width * 0.1;
+        const carH = roadH * 0.62;
+        const carY = roadTop + roadH * 0.22;
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(simX, carY, carW, carH);
+        ctx.fillStyle = "#e0f2fe";
+        ctx.fillRect(simX + carW * 0.6, carY + carH * 0.15, carW * 0.25, carH * 0.62);
+        if (simX > canvas.width + carW) {
+          simActive = false;
+          if (!running) setStatus("", "대기 중");
+        }
+      }
+
+      // 축소 버퍼로 움직임 계산
+      offCtx.drawImage(canvas, 0, 0, BW, BH);
+      const imgData = offCtx.getImageData(0, 0, BW, BH).data;
+      const gray = new Uint8Array(BW * BH);
+      for (let i = 0, j = 0; i < imgData.length; i += 4, j++) {
+        gray[j] = (imgData[i] * 77 + imgData[i + 1] * 150 + imgData[i + 2] * 29) >> 8;
+      }
+
+      const ratioA = Number(lineASlider.value) / 100;
+      const ratioB = Number(lineBSlider.value) / 100;
+      const threshold = Number(sensSlider.value);
+      const now = performance.now();
+
+      let hitA = false, hitB = false;
+      if (prevGray && prevGray.length === gray.length) {
+        hitA = analyzeZone(gray, ratioA, threshold);
+        hitB = analyzeZone(gray, ratioB, threshold);
+
+        if (hitA && now - lastTriggerA > 450) {
+          lastTriggerA = now;
+          if (triggerState && triggerState.side === "B") {
+            const dt = (now - triggerState.time) / 1000;
+            if (dt >= 0.05 && dt <= 10) {
+              const dist = Number(distanceInput.value) || 10;
+              addLog((dist / dt) * 3.6, "B → A", dt);
+            }
+            triggerState = null;
+            idleStatus();
+          } else {
+            triggerState = { side: "A", time: now };
+            setStatus("arm", "A선 통과 · B선 대기");
+          }
+        }
+
+        if (hitB && now - lastTriggerB > 450) {
+          lastTriggerB = now;
+          if (triggerState && triggerState.side === "A") {
+            const dt = (now - triggerState.time) / 1000;
+            if (dt >= 0.05 && dt <= 10) {
+              const dist = Number(distanceInput.value) || 10;
+              addLog((dist / dt) * 3.6, "A → B", dt);
+            }
+            triggerState = null;
+            idleStatus();
+          } else {
+            triggerState = { side: "B", time: now };
+            setStatus("arm", "B선 통과 · A선 대기");
+          }
+        }
+
+        if (triggerState && now - triggerState.time > 10000) {
+          triggerState = null;
+          idleStatus();
+        }
+      }
+      prevGray = gray;
+
+      // 기준선 그리기
+      const xA = canvas.width * ratioA;
+      const xB = canvas.width * ratioB;
+      ctx.lineWidth = hitA ? 5 : 3;
+      ctx.strokeStyle = hitA ? "#93c5fd" : "#3b82f6";
+      ctx.beginPath(); ctx.moveTo(xA, 0); ctx.lineTo(xA, canvas.height); ctx.stroke();
+
+      ctx.lineWidth = hitB ? 5 : 3;
+      ctx.strokeStyle = hitB ? "#fca5a5" : "#ef4444";
+      ctx.beginPath(); ctx.moveTo(xB, 0); ctx.lineTo(xB, canvas.height); ctx.stroke();
+
+      ctx.fillStyle = "#3b82f6";
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText("A", xA + 8, 28);
+      ctx.fillStyle = "#ef4444";
+      ctx.fillText("B", xB + 8, 28);
+
+      rafId = requestAnimationFrame(processFrame);
+    }
+
+    async function openStream() {
+      const chosen = cameraSelect.value; // "" 이면 기본(후면) 카메라
+      const base = { width: { ideal: 1280 }, height: { ideal: 720 } };
+      const attempts = chosen
+        ? [
+            { video: Object.assign({ deviceId: { exact: chosen } }, base), audio: false },
+            { video: Object.assign({ facingMode: { ideal: "environment" } }, base), audio: false },
+            { video: true, audio: false }
+          ]
+        : [
+            { video: Object.assign({ facingMode: { ideal: "environment" } }, base), audio: false },
+            { video: base, audio: false },
+            { video: true, audio: false }
+          ];
+
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      throw lastErr || new Error("getUserMedia failed");
+    }
+
+    async function requestWakeLock() {
+      try {
+        if ("wakeLock" in navigator) {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLock.addEventListener("release", () => { wakeLock = null; });
+        }
+      } catch (e) { /* 미지원 기기는 그냥 넘어갑니다 */ }
+    }
+
+    function releaseWakeLock() {
+      if (wakeLock) {
+        try { wakeLock.release(); } catch (e) {}
+        wakeLock = null;
+      }
+    }
+
+    async function startCamera() {
+      showError("");
+      startBtn.disabled = true;
+      setStatus("arm", "카메라 준비 중");
+      try {
+        stream = await openStream();
+        video.srcObject = stream;
+        try { await video.play(); } catch (e) {}
+
+        const track = stream.getVideoTracks()[0];
+        const settings = track && track.getSettings ? track.getSettings() : {};
+        if (settings && settings.deviceId) lastGoodDeviceId = settings.deviceId;
+
+        // 실제 영상 비율에 맞춰 캔버스 크기 조정 (세로 촬영도 안 찌그러지게)
+        if (!video.videoWidth) {
+          await new Promise(res => {
+            const onMeta = () => { video.removeEventListener("loadedmetadata", onMeta); res(); };
+            video.addEventListener("loadedmetadata", onMeta);
+            setTimeout(res, 1200);
+          });
+        }
+        fitCanvasToVideo();
+        await loadCameras(lastGoodDeviceId || cameraSelect.value);
+
+        running = true;
+        prevGray = null;
+        triggerState = null;
+        simActive = false;
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        setStatus("live", "감지 중");
+        if (!rafId) rafId = requestAnimationFrame(processFrame);
+        requestWakeLock();
+        // 영상 비율이 늦게 잡히는 기기 대비 한 번 더
+        setTimeout(fitCanvasToVideo, 600);
+      } catch (err) {
+        showError(
+          "카메라를 열지 못했습니다. 주소창의 카메라 권한을 '허용'으로 바꾸고 새로고침해 주세요. " +
+          "다른 앱이 카메라를 쓰고 있거나, https 주소가 아니면 열리지 않습니다. (" + (err && err.message ? err.message : err) + ")"
+        );
+        setStatus("", "대기 중");
+        startBtn.disabled = false;
+      }
+    }
+
+    function stopCamera() {
+      running = false;
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      releaseWakeLock();
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      triggerState = null;
+      setStatus("", "대기 중");
+    }
+
+    startBtn.addEventListener("click", startCamera);
+    stopBtn.addEventListener("click", stopCamera);
+
+    // 실행 중에 카메라를 바꾸면 그 카메라로 다시 엽니다
+    cameraSelect.addEventListener("change", async () => {
+      if (!running) return;
+      stopCamera();
+      await startCamera();
+    });
+
+    simBtn.addEventListener("click", () => {
+      if (running) {
+        showError("테스트는 카메라를 끈 상태에서 실행해 주세요. (정지 후 눌러 주세요)");
+        return;
+      }
+      showError("");
+      simX = -canvas.width * 0.1;
+      simActive = true;
+      prevGray = null;
+      triggerState = null;
+      setStatus("live", "테스트 차량 주행 중");
+      if (!rafId) rafId = requestAnimationFrame(processFrame);
+    });
+
+    clearBtn.addEventListener("click", () => {
+      logs = [];
+      speedVal.textContent = "--";
+      maxSpeedLabel.textContent = "최고 -- km/h";
+      logList.innerHTML = `<div class="empty-log">아직 측정된 기록이 없습니다.</div>`;
+    });
+
+    window.addEventListener("orientationchange", () => {
+      setTimeout(() => { if (running) fitCanvasToVideo(); }, 400);
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && running) requestWakeLock();
+    });
+
+    setupBuffers();
+    loadCameras("");
+  </script>
+</body>
+</html>
