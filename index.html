@@ -535,7 +535,7 @@
       <h1>📷 웹캠 스피드건</h1>
       <p class="sub" id="subText">
         <span id="subLead">거리 입력 없이 <strong>대상만 고르고 비추면</strong> 카메라가 움직이는 물체를 스스로 따라가며 속도를 계산합니다.</span>
-        <span class="tip" id="autoTip">💡 휴대폰을 거치대에 고정하고, 물체가 화면을 <b>왼쪽→오른쪽(또는 반대)</b>으로 지나가게 찍어 주세요.</span>
+        <span class="tip" id="autoTip">💡 휴대폰을 거치대에 고정하고, 물체가 화면을 <b>왼쪽→오른쪽(또는 반대)</b>으로 지나가게 찍어 주세요.<br>💡 손으로 들고 찍거나 실내에서 다른 물체로 테스트하면 속도가 크게 튈 수 있어요. 거치대에 고정해 실제 대상을 측면에서 비춰 주세요.</span>
         <span class="tip" id="linesTip" hidden>💡 두 선 사이의 실제 거리(m)를 넣으면, 물체가 그 사이를 지나는 시간으로 속도를 계산합니다.</span>
       </p>
 
@@ -764,11 +764,22 @@
 
     // 자동 추적 상태
     const AUTO = {
-      SHAKE_RATIO: 0.45,   // 화면 45% 이상이 한꺼번에 변하면 흔들림으로 판단
+      SHAKE_RATIO: 0.18,   // 화면 18% 이상이 한꺼번에 변하면 흔들림으로 판단 (살짝 흔들려도 즉시 감지)
       MIN_AREA: 6,         // 블롭 최소 픽셀 수
-      MIN_FRAMES: 4,       // 트랙 최소 프레임 수
-      MIN_DX: 25,          // 트랙 최소 횡이동(버퍼 px)
+      MIN_FRAMES: 7,       // 트랙 최소 프레임 수 (일반 대상)
+      MIN_FRAMES_SMALL: 5, // 아주 빠른 소형 물체(공)는 짧게 지나가므로 5프레임
+      SMALL_LEN: 0.5,      // 이 길이(m) 미만이면 소형 물체(공)로 봄
+      MIN_DX_RATIO: 0.22,  // 트랙 최소 횡이동(버퍼 폭 대비) — 약 70px, 화면을 스치는 노이즈 차단
       MAX_JUMP_RATIO: 0.45,// 프레임 간 최대 이동(버퍼 폭 대비) — 넘으면 새 트랙
+      MAX_CV: 0.45,        // 폭 변동(CV) 45% 초과 트랙은 기록하지 않고 폐기
+      W_JUMP_RATIO: 2.2,   // 프레임 폭이 이전 대비 이 배수 이상/이하로 튀면 아웃라이어
+      W_JUMP_LOST: 3,      // 아웃라이어 프레임이 연속 이만큼이면 트랙 폐기
+      DILATE_R: 2,         // 끊어진 차체 조각을 잇는 팽창 반경(버퍼 px ≈ 화면 6px)
+      DILATE_R_SMALL: 1,   // 작은 공은 1px만 팽창 (크기 부풀림 방지)
+      MAX_KMH_ROAD: 250,   // 도로 대상(차) 비현실 속도 상한
+      MAX_KMH_BALL: 200,   // 공 대상 비현실 속도 상한
+      MAX_KMH: 400,        // 그 밖의 대상 절대 상한
+      ROAD_MAX_ASPECT: 1.2,// 차량인데 높이가 폭보다 큰 박스 = 차체 일부만 잡힌 것(폭 축소 → 속도 뻥튀기)
       WARMUP_FRAMES: 10,   // 배경 모델이 자리잡기까지의 프레임 수
       LOST_LIMIT: 5,       // 이 프레임 동안 안 보이면 트랙 종료
       LENGTH_CAP: 90       // 트랙 최대 프레임
@@ -776,6 +787,7 @@
     const auto = {
       track: null,
       lost: 0,
+      wBad: 0,
       lastBlob: null,
       shake: false,
       lastGrade: "",
@@ -785,6 +797,8 @@
     let bgGray = null;      // 배경 모델(이동 평균)
     let bgFrames = 0;
     let bgMask = null;
+    let dilMask = null;
+    let dilTmp = null;
     let diffMask = null;
     let labelBuf = null;
     let bgLabelBuf = null;
@@ -1046,6 +1060,8 @@
       const n = BW * BH;
       bgGray = new Float32Array(n);
       bgMask = new Uint8Array(n);
+      dilMask = new Uint8Array(n);
+      dilTmp = new Uint8Array(n);
       diffMask = new Uint8Array(n);
       labelBuf = new Uint32Array(n);
       bgLabelBuf = new Uint32Array(n);
@@ -1056,6 +1072,7 @@
     function resetAutoState() {
       auto.track = null;
       auto.lost = 0;
+      auto.wBad = 0;
       auto.lastBlob = null;
       auto.shake = false;
       prevGray = null;
@@ -1192,9 +1209,40 @@
     // 2) 이전 프레임과의 차분(|cur-prev| > threshold) 으로 "지금 움직이는" 픽셀 추출
     // 3) 배경 모델(|cur-bg|)의 연결 덩어리 = 물체의 실제 외곽 → bbox · 중심 · 폭
     //    (차분만 쓰면 물체 내부가 빠지고 이동 잔상·블러가 폭에 섞임)
+    //    차체·유리·바퀴처럼 배경색과 비슷한 부분은 마스크가 끊겨 폭이 1/4로 쪼그라들고
+    //    속도가 5~7배 뻥튀기되므로, 팽창(dilation)으로 근접 조각을 한 덩어리로 묶고
+    //    폭·중심은 팽창 전 원래 마스크의 외곽으로 계산합니다.
     // 4) 한 방향으로 일관되게 움직이면 트랙 누적 → 초록 박스 + 점선 궤적
     // 5) 트랙 종료 시 폭 중앙값으로 실제 이동거리·속도·신뢰도 등급 산출
-    function components(mask, label, minArea) {
+    //    (폭 변동 45% 초과 · 프레임 부족 · 이동 부족 트랙은 엉터리로 보고 기록하지 않음)
+    // 팽창(dilation) — 차체·유리·바퀴 등 배경과 색이 비슷해 끊긴 조각을 이어 붙입니다.
+    // 가로·세로 분리 패스라 반경이 작을 때(1~3px) 비용이 가볍습니다.
+    function dilateMask(src, dst, r) {
+      if (r <= 0) { dst.set(src); return; }
+      for (let y = 0; y < BH; y++) {
+        const row = y * BW;
+        for (let x = 0; x < BW; x++) {
+          const x0 = x - r < 0 ? 0 : x - r;
+          const x1 = x + r > BW - 1 ? BW - 1 : x + r;
+          let v = 0;
+          for (let k = x0; k <= x1; k++) { if (src[row + k]) { v = 1; break; } }
+          dilTmp[row + x] = v;
+        }
+      }
+      for (let x = 0; x < BW; x++) {
+        for (let y = 0; y < BH; y++) {
+          const y0 = y - r < 0 ? 0 : y - r;
+          const y1 = y + r > BH - 1 ? BH - 1 : y + r;
+          let v = 0;
+          for (let k = y0; k <= y1; k++) { if (dilTmp[k * BW + x]) { v = 1; break; } }
+          dst[y * BW + x] = v;
+        }
+      }
+    }
+
+    // 팽창 마스크로 연결 덩어리를 묶되, 폭·중심은 팽창 전 원래 마스크(orig)의 외곽으로 계산합니다.
+    // → 끊긴 차체 조각들이 하나의 차량 박스로 묶이면서도, 공 크기는 팽창한 만큼 부풀지 않습니다.
+    function componentsMerged(mask, orig, label, minArea) {
       const n = BW * BH;
       label.fill(0);
       const out = [];
@@ -1206,21 +1254,26 @@
         stackBuf[sp++] = i;
         label[i] = comp;
         let count = 0, minX = BW, maxX = -1, minY = BH, maxY = -1;
+        let dMinX = BW, dMaxX = -1;
         while (sp > 0) {
           const p = stackBuf[--sp];
           const x = p % BW;
           const y = (p - x) / BW;
-          count++;
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
+          if (x < dMinX) dMinX = x;
+          if (x > dMaxX) dMaxX = x;
+          if (orig[p]) {
+            count++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
           if (x > 0) { const q = p - 1; if (mask[q] && !label[q]) { label[q] = comp; stackBuf[sp++] = q; } }
           if (x < BW - 1) { const q = p + 1; if (mask[q] && !label[q]) { label[q] = comp; stackBuf[sp++] = q; } }
           if (p >= BW) { const q = p - BW; if (mask[q] && !label[q]) { label[q] = comp; stackBuf[sp++] = q; } }
           if (p < n - BW) { const q = p + BW; if (mask[q] && !label[q]) { label[q] = comp; stackBuf[sp++] = q; } }
         }
-        if (count >= minArea) out.push({ count, minX, maxX, minY, maxY });
+        if (count >= minArea) out.push({ count, minX, maxX, minY, maxY, dMinX, dMaxX });
       }
       return out;
     }
@@ -1260,33 +1313,60 @@
       const frames = track.frames;
       const obj = currentObject();
       auto.lastBlob = null;
-      if (!frames || frames.length < 2) { auto.track = null; return; }
+      if (!frames || frames.length < 2) { auto.track = null; auto.wBad = 0; return; }
       const first = frames[0];
       const last = frames[frames.length - 1];
       const dxPx = Math.abs(last.cx - first.cx);
       const wArr = frames.map(f => f.w);
+      const hArr = frames.map(f => f.h);
       const mw = median(wArr);
+      const mh = median(hArr);
       const cv = cvOf(wArr);
       const dt = (last.t - first.t) / 1000;
       auto.track = null;
       auto.lost = 0;
+      auto.wBad = 0;
 
       const dirTxt = last.cx > first.cx ? "좌 → 우" : "우 → 좌";
       auto.lastResult = {
         frames: frames.length, dxPx, medianW: mw, cv, dt, dir: dirTxt, obj: obj.name
       };
 
-      if (frames.length < AUTO.MIN_FRAMES || dxPx < AUTO.MIN_DX) {
+      // 판정 최소 조건 — 프레임 수(일반 7 · 소형 공 5)와 횡이동(화면 폭 22% ≈ 70px)
+      const minFrames = obj.len < AUTO.SMALL_LEN ? AUTO.MIN_FRAMES_SMALL : AUTO.MIN_FRAMES;
+      const minDx = BW * AUTO.MIN_DX_RATIO;
+      if (frames.length < minFrames || dxPx < minDx) {
         auto.lastResult.reason = "track too short";
         return; // 판정 최소 조건 미달 — 기록하지 않음
       }
       if (dt <= 0 || mw <= 0) return;
 
+      // 폭이 들쭉날쭉한 불안정 트랙(가짜 물체·끊긴 조각)은 기록하지 않고 폐기합니다
+      if (cv > AUTO.MAX_CV) {
+        auto.lastResult.reason = "unstable width cv " + cv.toFixed(2);
+        auto.lastGrade = "";
+        auto.holdUntil = performance.now() + 2500;
+        setStatus("arm", "인식 불안정(폭 변동 큼) · 카메라를 고정해 주세요");
+        return;
+      }
+
+      // 차인데 박스가 세로로 길면 차체 일부(창·모서리)만 잡힌 것 — 폭이 작아 속도가 몇 배로 뛴다
+      if (obj.road && mh > mw * AUTO.ROAD_MAX_ASPECT) {
+        auto.lastResult.reason = "road aspect " + (mh / Math.max(1, mw)).toFixed(2);
+        auto.lastGrade = "";
+        auto.holdUntil = performance.now() + 2500;
+        setStatus("arm", "인식 불안정(차 일부만 잡힘) · 차 전체가 보이게 찍어 주세요");
+        return;
+      }
+
       const realM = (dxPx / mw) * obj.len;
       const kmh = (realM / dt) * 3.6;
 
-      if (!isFinite(kmh) || kmh < 1 || kmh > 400) {
+      const maxKmh = obj.road ? AUTO.MAX_KMH_ROAD
+        : (obj.len < AUTO.SMALL_LEN ? AUTO.MAX_KMH_BALL : AUTO.MAX_KMH);
+      if (!isFinite(kmh) || kmh < 1 || kmh > maxKmh) {
         auto.lastResult.reason = "out of range " + kmh.toFixed(1);
+        auto.holdUntil = performance.now() + 2000;
         setStatus("arm", "속도 범위 밖 " + kmh.toFixed(0) + " km/h · 기록 안 함");
         return;
       }
@@ -1333,15 +1413,17 @@
       }
       const ratio = changed / n;
 
-      // 2) 흔들림 판정 — 화면 45% 이상이 한꺼번에 변하면 카메라가 움직인 것
+      // 2) 흔들림 판정 — 화면 18% 이상이 한꺼번에 변하면 카메라가 움직인 것
       if (ratio > AUTO.SHAKE_RATIO) {
         auto.shake = true;
         auto.track = null;
         auto.lost = 0;
+        auto.wBad = 0;
         auto.lastBlob = null;
         bgGray.set(gray);
         bgFrames = 1;
         prevGray = gray.slice();
+        auto.holdUntil = performance.now() + 1500;
         setStatus("arm", "카메라를 고정해 주세요");
         return;
       }
@@ -1364,14 +1446,21 @@
       }
 
       // 4) 배경과 다른 덩어리 = 물체의 실제 외곽 (그중 지금 움직이는 것만)
+      //    차체·유리·바퀴처럼 배경색과 비슷해 끊긴 조각은 팽창으로 이어 붙입니다
+      //    (공처럼 작은 물체는 1px~0px만 팽창해 크기가 부풀지 않게)
       const bt = threshold * 0.7;
       for (let i = 0; i < n; i++) bgMask[i] = Math.abs(gray[i] - bgGray[i]) > bt ? 1 : 0;
 
-      const comps = components(bgMask, bgLabelBuf, AUTO.MIN_AREA);
+      const objNow = currentObject();
+      const dilR = objNow.len < AUTO.SMALL_LEN ? AUTO.DILATE_R_SMALL : AUTO.DILATE_R;
+      dilateMask(bgMask, dilMask, dilR);
+
+      const comps = componentsMerged(dilMask, bgMask, bgLabelBuf, AUTO.MIN_AREA);
       const candidates = [];
       for (const c of comps) {
-        if ((c.maxX - c.minX + 1) > BW * 0.95) continue;   // 화면 전체가 변한 경우는 물체가 아님
-        if (!overlapsDiff(c)) continue;                    // 지금 움직이는 것만
+        if (c.maxX < 0) continue;                            // 원래 마스크 픽셀이 없음
+        if ((c.dMaxX - c.dMinX + 1) > BW * 0.95) continue;   // 화면 전체가 변한 경우는 물체가 아님
+        if (!overlapsDiff(c)) continue;                      // 지금 움직이는 것만
         candidates.push(toBlob(c));
       }
 
@@ -1414,6 +1503,7 @@
         if (atBorder) return;   // 들어오는 중 — 완전히 들어오면 시작
         auto.track = { frames: [{ t: now, cx: blob.cx, cy: blob.cy, w: blob.w, h: blob.h }] };
         auto.lost = 0;
+        auto.wBad = 0;
         setAutoStatus("lock", "🎯 락온 · 추적 시작");
         return;
       }
@@ -1433,6 +1523,7 @@
         finalizeTrack(auto.track);
         auto.track = { frames: [{ t: now, cx: blob.cx, cy: blob.cy, w: blob.w, h: blob.h }] };
         auto.lost = 0;
+        auto.wBad = 0;
         return;
       }
 
@@ -1443,6 +1534,7 @@
           finalizeTrack(auto.track);
           auto.track = { frames: [{ t: now, cx: blob.cx, cy: blob.cy, w: blob.w, h: blob.h }] };
           auto.lost = 0;
+          auto.wBad = 0;
           return;
         }
         // 멈춘 물체 — 최근 6프레임 횡이동이 거의 없으면 트랙 종료
@@ -1454,6 +1546,25 @@
           }
         }
       }
+
+      // 폭이 갑자기 몇 배로 튀는 프레임은 일부만 잡힌 조각(아웃라이어) → 트랙에서 제외
+      const wRatio = blob.w / Math.max(1, last.w);
+      if (wRatio > AUTO.W_JUMP_RATIO || wRatio < 1 / AUTO.W_JUMP_RATIO) {
+        auto.wBad++;
+        auto.lost++;
+        if (auto.wBad >= AUTO.W_JUMP_LOST || auto.lost >= AUTO.LOST_LIMIT) {
+          const heldBefore = auto.holdUntil;
+          finalizeTrack(auto.track);
+          if (auto.holdUntil <= heldBefore) {
+            auto.holdUntil = performance.now() + 1200;
+            setStatus("arm", "인식 불안정(크기 튐) · 다시 잡는 중");
+          }
+        } else {
+          setAutoStatus("arm", "인식 불안정 · 다시 잡는 중");
+        }
+        return;
+      }
+      auto.wBad = 0;
 
       frames.push({ t: now, cx: blob.cx, cy: blob.cy, w: blob.w, h: blob.h });
       auto.lost = 0;
