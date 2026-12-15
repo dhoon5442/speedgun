@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>웹캠 스피드건 (Speed Gun)</title>
+  <title>웹캠 스피드건 v4 · AI 자동 추적</title>
   <style>
     :root {
       --bg: #0f1419;
@@ -57,6 +57,18 @@
       align-items: center;
       gap: 8px;
       line-height: 1.25;
+      flex-wrap: wrap;
+    }
+    h1 .ver {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+      border: 1px solid #22c55e;
+      border-radius: 6px;
+      padding: 2px 7px;
+      line-height: 1.4;
     }
     .sub {
       margin: 0 0 12px;
@@ -76,6 +88,56 @@
       font-size: clamp(11px, 3.1vw, 12.5px);
       line-height: 1.4;
     }
+
+    /* ── AI 모델 상태 배지 ── */
+    .ai-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 10px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      font-size: clamp(11.5px, 3.2vw, 13px);
+      font-weight: 700;
+      line-height: 1.35;
+      border: 1px solid var(--border);
+      background: #10161e;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .ai-badge .ai-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex: 0 0 auto;
+      background: var(--muted);
+    }
+    .ai-badge.loading {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+    .ai-badge.loading .ai-dot { background: var(--warn); animation: aiPulse 1s ease-in-out infinite; }
+    .ai-badge.ready {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+    .ai-badge.ready .ai-dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .ai-badge.error {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    .ai-badge.error .ai-dot { background: #ef4444; }
+    .ai-badge .ai-switch {
+      min-height: 30px;
+      padding: 0 10px;
+      font-size: 11.5px;
+      margin-left: auto;
+      background: #243040;
+    }
+    @keyframes aiPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
     /* ── 모드 전환 토글 ── */
     .mode-toggle {
@@ -151,7 +213,7 @@
       background: rgba(10, 14, 20, 0.82);
       -webkit-backdrop-filter: blur(6px);
       backdrop-filter: blur(6px);
-      border: 1px solid rgba(255,255,255,0.14);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 10px;
       padding: 8px 12px;
       text-align: right;
@@ -177,9 +239,9 @@
       line-height: 1;
       display: none;
     }
-    .speed-hud .val .badge.A { display: inline-block; background: rgba(34,197,94,0.22); color: #86efac; border: 1px solid #22c55e; }
-    .speed-hud .val .badge.B { display: inline-block; background: rgba(245,158,11,0.2); color: #fcd34d; border: 1px solid #f59e0b; }
-    .speed-hud .val .badge.C { display: inline-block; background: rgba(148,163,184,0.2); color: #cbd5e1; border: 1px solid #94a3b8; }
+    .speed-hud .val .badge.A { display: inline-block; background: rgba(34, 197, 94, 0.22); color: #86efac; border: 1px solid #22c55e; }
+    .speed-hud .val .badge.B { display: inline-block; background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid #f59e0b; }
+    .speed-hud .val .badge.C { display: inline-block; background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #94a3b8; }
     .speed-hud .unit {
       font-size: clamp(10px, 2.9vw, 12px);
       color: var(--muted);
@@ -191,7 +253,7 @@
       top: 10px;
       left: 10px;
       background: rgba(10, 14, 20, 0.82);
-      border: 1px solid rgba(255,255,255,0.14);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 999px;
       padding: 5px 10px;
       font-size: clamp(10.5px, 3vw, 12px);
@@ -242,15 +304,9 @@
     }
     button:hover { background: #2d3b4e; }
     button:disabled { opacity: 0.45; cursor: default; }
-    button.primary {
-      background: #0284c7;
-      border-color: #0ea5e9;
-    }
+    button.primary { background: #0284c7; border-color: #0ea5e9; }
     button.primary:hover:not(:disabled) { background: #0369a1; }
-    button.danger {
-      background: #7f1d1d;
-      border-color: #b91c1c;
-    }
+    button.danger { background: #7f1d1d; border-color: #b91c1c; }
     button.danger:hover { background: #991b1b; }
 
     .field { margin-bottom: 14px; }
@@ -266,10 +322,7 @@
       line-height: 1.35;
     }
     .field > label strong { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
-    input[type="number"], input[type="range"], select {
-      width: 100%;
-      font-family: inherit;
-    }
+    input[type="number"], input[type="range"], select { width: 100%; font-family: inherit; }
     input[type="number"], select {
       background: #10161e;
       color: var(--text);
@@ -279,11 +332,7 @@
       font-size: 15px;
       min-height: 42px;
     }
-    input[type="number"][readonly] {
-      background: #0b1117;
-      color: #bae6fd;
-      border-style: dashed;
-    }
+    input[type="number"][readonly] { background: #0b1117; color: #bae6fd; border-style: dashed; }
     input[type="range"] {
       -webkit-appearance: none;
       appearance: none;
@@ -291,11 +340,7 @@
       background: transparent;
       margin: 0;
     }
-    input[type="range"]::-webkit-slider-runnable-track {
-      height: 6px;
-      border-radius: 999px;
-      background: #2c3a4c;
-    }
+    input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: #2c3a4c; }
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
@@ -305,13 +350,9 @@
       border-radius: 50%;
       background: var(--accent);
       border: 2px solid #0b1117;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
     }
-    input[type="range"]::-moz-range-track {
-      height: 6px;
-      border-radius: 999px;
-      background: #2c3a4c;
-    }
+    input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: #2c3a4c; }
     input[type="range"]::-moz-range-thumb {
       width: 24px;
       height: 24px;
@@ -321,12 +362,7 @@
     }
 
     /* ── 거리 프리셋 ── */
-    .presets {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 8px;
-    }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .preset-btn {
       min-height: 34px;
       padding: 0 11px;
@@ -337,18 +373,10 @@
       color: var(--muted);
     }
     .preset-btn:hover:not(:disabled) { background: #1b2532; color: var(--text); }
-    .preset-btn.active {
-      background: #0e7490;
-      border-color: #22d3ee;
-      color: #e0f2fe;
-    }
+    .preset-btn.active { background: #0e7490; border-color: #22d3ee; color: #e0f2fe; }
 
-    /* ── 대상 크기(자동 추적) 프리셋 ── */
-    .obj-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-    }
+    /* ── 대상 프리셋 ── */
+    .obj-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .obj-btn {
       display: flex;
       align-items: center;
@@ -370,16 +398,11 @@
     .obj-btn.active {
       background: #064e3b;
       border-color: #22c55e;
-      box-shadow: 0 0 0 1px rgba(34,197,94,0.35) inset;
+      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35) inset;
       color: #d1fae5;
     }
     .obj-btn.active .nm { color: #ecfdf5; }
-    .hint-line {
-      margin-top: 8px;
-      font-size: 11.5px;
-      color: #9fc4dd;
-      line-height: 1.45;
-    }
+    .hint-line { margin-top: 8px; font-size: 11.5px; color: #9fc4dd; line-height: 1.45; }
 
     /* ── 자동 계산 스위치 ── */
     .field label.switch-row {
@@ -407,12 +430,7 @@
       border-radius: 10px;
       background: rgba(56, 189, 248, 0.06);
     }
-    .auto-box .hint {
-      margin-top: 6px;
-      font-size: 11.5px;
-      color: #9fc4dd;
-      line-height: 1.45;
-    }
+    .auto-box .hint { margin-top: 6px; font-size: 11.5px; color: #9fc4dd; line-height: 1.45; }
     .auto-box .hint b { color: #e0f2fe; font-variant-numeric: tabular-nums; }
 
     .log-list {
@@ -441,36 +459,13 @@
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    .log-item .meta {
-      font-size: 11px;
-      color: var(--muted);
-      margin-top: 2px;
-      line-height: 1.35;
-    }
-    .log-item .head {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      flex-wrap: wrap;
-      line-height: 1.25;
-    }
-    .grade {
-      font-size: 10px;
-      font-weight: 800;
-      padding: 1px 5px;
-      border-radius: 5px;
-      line-height: 1.4;
-    }
-    .grade.gA { background: rgba(34,197,94,0.2); color: #86efac; border: 1px solid #22c55e; }
-    .grade.gB { background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid #f59e0b; }
-    .grade.gC { background: rgba(148,163,184,0.18); color: #cbd5e1; border: 1px solid #94a3b8; }
-    .tag {
-      font-size: 10px;
-      color: var(--muted);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 1px 5px;
-    }
+    .log-item .meta { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+    .log-item .head { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; line-height: 1.25; }
+    .grade { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 5px; line-height: 1.4; }
+    .grade.gA { background: rgba(34, 197, 94, 0.2); color: #86efac; border: 1px solid #22c55e; }
+    .grade.gB { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid #f59e0b; }
+    .grade.gC { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border: 1px solid #94a3b8; }
+    .tag { font-size: 10px; color: var(--muted); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
     .empty-log { font-size: 12px; color: var(--muted); line-height: 1.5; }
 
     .err-box {
@@ -485,6 +480,8 @@
       line-height: 1.5;
       word-break: break-word;
     }
+    .ai-meta { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.5; }
+    .ai-meta b { color: #bae6fd; font-variant-numeric: tabular-nums; }
 
     /* ── 좁은 화면(휴대폰 세로) ── */
     @media (max-width: 900px) {
@@ -500,22 +497,9 @@
         min-width: 96px;
       }
       .speed-hud .unit { margin-top: 2px; }
-      .status-pill {
-        top: 8px;
-        left: 8px;
-        max-width: calc(100% - 16px);
-      }
-      /* 버튼은 2×2 그리드로 — 겹치거나 잘리지 않게 */
-      .controls {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-      }
-      .controls button {
-        width: 100%;
-        padding: 0 8px;
-        font-size: 13px;
-      }
+      .status-pill { top: 8px; left: 8px; max-width: calc(100% - 16px); }
+      .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .controls button { width: 100%; padding: 0 8px; font-size: 13px; }
       .field { margin-bottom: 16px; }
       .log-list { max-height: 220px; }
     }
@@ -525,7 +509,6 @@
       .mode-btn { font-size: 12.5px; }
       .obj-btn .nm { font-size: 12px; }
     }
-    /* 가로로 눕혔을 때(휴대폰 랜드스케이프) */
     @media (max-height: 430px) and (orientation: landscape) {
       body { padding-top: 8px; }
       h1 { display: none; }
@@ -536,16 +519,22 @@
 <body>
   <div class="container">
     <div class="card">
-      <h1>📷 웹캠 스피드건</h1>
+      <h1>📷 웹캠 스피드건 <span class="ver">v4</span></h1>
       <p class="sub" id="subText">
-        <span id="subLead">거리 입력 없이 <strong>대상만 고르고 비추면</strong> 카메라가 움직이는 물체를 스스로 따라가며 속도를 계산합니다.</span>
-        <span class="tip" id="autoTip">💡 휴대폰을 거치대에 고정하고, 물체가 화면을 <b>왼쪽→오른쪽(또는 반대)</b>으로 지나가게 찍어 주세요.<br>💡 손으로 들고 찍거나 실내에서 다른 물체로 테스트하면 속도가 크게 튈 수 있어요. 거치대에 고정해 실제 대상을 측면에서 비춰 주세요.</span>
+        <span id="subLead">브라우저 안에서 <strong>AI가 차·트럭·버스·공을 직접 인식</strong>해 따라가며 속도를 계산합니다. 거리 입력은 필요 없습니다.</span>
+        <span class="tip" id="autoTip">💡 휴대폰을 거치대에 고정하고, 대상이 화면을 <b>왼쪽→오른쪽(또는 반대)</b>으로 지나가게 찍어 주세요.<br>💡 차는 <b>옆모습</b>이 다 보이게 찍어야 정확합니다. 화면 가장자리에서 잘린 프레임은 폭 계산에서 빼고 중앙 프레임만 씁니다.</span>
         <span class="tip" id="linesTip" hidden>💡 두 선 사이의 실제 거리(m)를 넣으면, 물체가 그 사이를 지나는 시간으로 속도를 계산합니다.</span>
       </p>
 
+      <div class="ai-badge loading" id="aiBadge">
+        <span class="ai-dot"></span>
+        <span id="aiBadgeText">🤖 AI 모델 불러오는 중...</span>
+        <button class="ai-switch" id="aiSwitchBtn" type="button" hidden>📏 A↔B 모드로 전환</button>
+      </div>
+
       <div class="mode-toggle method-toggle" role="group" aria-label="측정 방식 선택">
-        <button class="mode-btn active" id="methodAutoBtn" type="button" aria-pressed="true">
-          🎯 자동 추적<small>거리 입력 없음</small>
+        <button class="mode-btn active" id="methodAiBtn" type="button" aria-pressed="true">
+          🤖 AI 자동 추적<small>v4 · 객체 인식</small>
         </button>
         <button class="mode-btn" id="methodLinesBtn" type="button" aria-pressed="false">
           📏 기준선 통과<small>A↔B</small>
@@ -566,14 +555,14 @@
         </div>
         <div class="speed-hud">
           <div class="val"><span id="speedVal">--</span><span class="badge" id="hudBadge"></span></div>
-          <div class="unit" id="hudUnit">km/h · 최근 측정</div>
+          <div class="unit" id="hudUnit">km/h · AI 자동 추적</div>
         </div>
       </div>
 
       <div class="controls">
         <button class="primary" id="startBtn" type="button">카메라 시작</button>
         <button id="stopBtn" type="button" disabled>정지</button>
-        <button id="simBtn" type="button">테스트 통과 실행</button>
+        <button id="simBtn" type="button">테스트 차량 통과</button>
         <button class="danger" id="clearBtn" type="button">기록 비우기</button>
       </div>
       <div class="err-box" id="errBox"></div>
@@ -583,7 +572,8 @@
       <div class="field" id="objectField">
         <label><span>대상 크기 (픽셀 자)</span><strong id="objLenLabel">4.6 m</strong></label>
         <div class="obj-grid" id="objectGrid"></div>
-        <div class="hint-line">물체의 실제 길이를 고르면, 화면 속 <b>픽셀 폭</b>을 자로 삼아 이동 거리와 속도를 역산합니다. 거리는 따로 입력하지 않습니다.</div>
+        <div class="hint-line">AI가 찾은 박스의 <b>픽셀 폭</b>을 자로 삼아 이동 거리·속도를 역산합니다. 거리는 따로 입력하지 않습니다.</div>
+        <div class="ai-meta" id="aiMeta">AI 클래스: <b>car · truck · bus · motorcycle</b> (신뢰도 45% 이상)</div>
       </div>
 
       <div class="field">
@@ -621,10 +611,10 @@
         <input type="range" id="lineBSlider" min="15" max="95" value="75" />
       </div>
 
-      <div class="field">
+      <div class="field" id="sensField">
         <label for="sensSlider"><span>움직임 감지 민감도</span><strong id="sensLabel">민감 (18)</strong></label>
         <input type="range" id="sensSlider" min="8" max="60" value="18" />
-        <div class="hint-line">회색·어두운 차체가 잘 안 잡히면 <b>14~18</b>(민감)로 두세요. 기본값 18.</div>
+        <div class="hint-line">기준선 모드 전용입니다. 회색·어두운 차체가 잘 안 잡히면 <b>14~18</b>로 두세요. 기본값 18.</div>
       </div>
 
       <div class="field">
@@ -665,14 +655,13 @@
     const logList = document.getElementById("logList");
     const maxSpeedLabel = document.getElementById("maxSpeedLabel");
     const errBox = document.getElementById("errBox");
-    const methodAutoBtn = document.getElementById("methodAutoBtn");
+    const methodAiBtn = document.getElementById("methodAiBtn");
     const methodLinesBtn = document.getElementById("methodLinesBtn");
     const objToggle = document.getElementById("objToggle");
     const modeCarBtn = document.getElementById("modeCarBtn");
     const modeBallBtn = document.getElementById("modeBallBtn");
     const autoTip = document.getElementById("autoTip");
     const linesTip = document.getElementById("linesTip");
-    const subText = document.getElementById("subText");
     const subLead = document.getElementById("subLead");
     const presetsEl = document.getElementById("presets");
     const autoDistChk = document.getElementById("autoDistChk");
@@ -685,22 +674,31 @@
     const distanceField = document.getElementById("distanceField");
     const lineAField = document.getElementById("lineAField");
     const lineBField = document.getElementById("lineBField");
+    const sensField = document.getElementById("sensField");
+    const aiBadge = document.getElementById("aiBadge");
+    const aiBadgeText = document.getElementById("aiBadgeText");
+    const aiSwitchBtn = document.getElementById("aiSwitchBtn");
+    const aiMeta = document.getElementById("aiMeta");
 
     // 스마트폰 후면 카메라 수평 화각 약 68° (반각 34°) 기준 추정 계수
-    // 화면 가로 폭 ≈ 2 * D * tan(34°) ≈ 1.3491 * D
     const FOV_FACTOR = 2 * Math.tan((34 * Math.PI) / 180);
 
-    // ══════════════ 자동 추적 대상 프리셋 ══════════════
-    // len   : 실제 길이(m) — 픽셀 폭을 자로 삼는 기준값
-    // simW  : 테스트로 그릴 때 화면 폭 대비 가로 크기 (실제 길이와 같은 비례로 그림)
-    // simKmh: 테스트에서 재현할 실제 속도 (픽셀 이동 속도는 여기서 역산)
+    // ══════════════ AI 모델 ══════════════
+    const TF_URL = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js";
+    const COCO_URL = "https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js";
+
+    // ══════════════ 대상 프리셋 ══════════════
+    // len   : 실제 길이(m) — AI 박스의 픽셀 폭을 자로 삼는 기준값
+    // simW  : 테스트로 그릴 때 화면 폭 대비 가로 크기 (실제 길이와 같은 비례)
+    // simKmh: 테스트에서 재현할 실제 속도
+    // group : AI 클래스 묶음 — car(차량) / ball(공)
     const OBJECT_PRESETS = [
-      { key: "car",      emoji: "🚗", name: "승용차",   len: 4.6,   simW: 0.16,  simKmh: 72, road: true,  kind: "car" },
-      { key: "suv",      emoji: "🚙", name: "SUV",      len: 4.8,   simW: 0.17,  simKmh: 68, road: true,  kind: "suv" },
-      { key: "compact",  emoji: "🚕", name: "경차",     len: 3.6,   simW: 0.125, simKmh: 70, road: true,  kind: "compact" },
-      { key: "baseball", emoji: "⚾", name: "야구공",   len: 0.073, simW: 0.019, simKmh: 66, road: false, kind: "baseball" },
-      { key: "tennis",   emoji: "🎾", name: "테니스공", len: 0.067, simW: 0.018, simKmh: 62, road: false, kind: "tennis" },
-      { key: "soccer",   emoji: "⚽", name: "축구공",   len: 0.22,  simW: 0.03,  simKmh: 58, road: false, kind: "soccer" }
+      { key: "car",      emoji: "🚗", name: "승용차",   len: 4.6,   simW: 0.16,  simKmh: 72, road: true,  kind: "car",     group: "car" },
+      { key: "suv",      emoji: "🚙", name: "SUV/RV",   len: 4.8,   simW: 0.17,  simKmh: 68, road: true,  kind: "suv",     group: "car" },
+      { key: "compact",  emoji: "🚕", name: "경차",     len: 3.6,   simW: 0.125, simKmh: 70, road: true,  kind: "compact", group: "car" },
+      { key: "baseball", emoji: "⚾", name: "야구공",   len: 0.073, simW: 0.019, simKmh: 66, road: false, kind: "baseball", group: "ball" },
+      { key: "tennis",   emoji: "🎾", name: "테니스공", len: 0.067, simW: 0.018, simKmh: 62, road: false, kind: "tennis",  group: "ball" },
+      { key: "soccer",   emoji: "⚽", name: "축구공",   len: 0.22,  simW: 0.03,  simKmh: 58, road: false, kind: "soccer",  group: "ball" }
     ];
     const OBJECT_MAP = {};
     OBJECT_PRESETS.forEach(o => { OBJECT_MAP[o.key] = o; });
@@ -713,7 +711,7 @@
         localRatio: 0,
         cooldownMs: 450,
         minDt: 0.05,
-        crossABSec: 0.8,          // 테스트: A→B 통과 시간 (시간 기준이라 프레임레이트와 무관)
+        crossABSec: 0.8,
         presets: [
           { v: 10, label: "10 m" },
           { v: 20, label: "20 m" },
@@ -744,10 +742,37 @@
       }
     };
 
+    // ══════════════ AI 추적 설정 ══════════════
+    const AI_CFG = {
+      INFER_INTERVAL_MS: 55,    // 추론 최대 주기(약 18fps)
+      MAX_INPUT_W: 640,         // 모델에 넣는 최대 가로 픽셀
+      SCORE_FLOOR: 0.25,        // 모델 단계 최소 점수 (이후 대상별 기준으로 재필터)
+      CAR_CONF: 0.45,           // 차량 신뢰도 기준
+      BALL_CONF: 0.35,          // 공 신뢰도 기준
+      CAR_CLASSES: ["car", "truck", "bus", "motorcycle"],
+      BALL_CLASSES: ["sports ball"],
+      EDGE_MARGIN: 0.08,        // 좌우 8% 이내에 닿은 박스 = 잘린 프레임
+      MATCH_IOU: 0.12,          // 같은 트랙으로 볼 최소 IoU
+      MATCH_DIST: 0.16,         // 또는 중심 거리(화면 폭 대비)
+      MAX_JUMP: 0.45,           // 프레임 간 중심 이동 상한(화면 폭 대비)
+      MIN_FRAMES: 4,            // 속도 확정 최소 추적 프레임
+      MIN_INNER: 2,             // 속도 확정에 필요한 '중앙 완전 프레임' 수
+      LOST_LIMIT: 5,            // 놓친 프레임 허용치
+      MAX_FRAMES: 90,           // 트랙 최대 프레임
+      MAX_CV: 0.50,             // 폭 변동(CV) 상한 — 넘으면 가짜 트랙
+      ROAD_MAX_ASPECT: 2.0,     // 차인데 세로가 가로의 2배를 넘으면 차체 일부만 잡힌 것
+      MAX_KMH_ROAD: 250,
+      MAX_KMH_BALL: 200,
+      MIN_DT: 0.10,             // 최소 측정 시간(s)
+      MIN_DX: 0.03,             // 최소 이동(화면 폭 대비)
+      MIN_MOVE_LEN: 0.5,        // 최소 이동 = 대상 길이의 0.5배
+      STOP_EPS: 0.008           // 최근 프레임이 이보다 덜 움직이면 정지로 봄
+    };
+
     // ══════════════ 상태 ══════════════
-    let method = "auto";   // "auto" | "lines"
+    let method = "ai";     // "ai" | "lines"
     let mode = "car";      // 기준선 모드의 대상: "car" | "ball"
-    let objectKey = "car"; // 자동 추적 대상 크기
+    let objectKey = "car"; // AI 자동 추적 대상
 
     let stream = null;
     let rafId = null;
@@ -761,56 +786,38 @@
     let lastTriggerA = 0;
     let lastTriggerB = 0;
 
-    // 프레임 분석 버퍼 (가로 320px로 고정 축소)
+    // 기준선 모드용 프레임 분석 버퍼 (가로 320px)
     let BW = 320, BH = 180;
     const offCanvas = document.createElement("canvas");
     const offCtx = offCanvas.getContext("2d", { willReadFrequently: true });
     let prevGray = null;
 
-    // 자동 추적 상태
-    const AUTO = {
-      SHAKE_RATIO: 0.38,   // 화면 38% 이상이 한꺼번에 변해야 흔들림으로 판단 (큰 차가 지나가도 트랙을 날리지 않게)
-      MIN_AREA: 6,         // 블롭 최소 픽셀 수
-      MIN_FRAMES: 4,       // 트랙 최소 프레임 수 (일반 대상 — 짧게 지나가도 잡히게)
-      MIN_FRAMES_SMALL: 4, // 아주 빠른 소형 물체(공)도 같은 기준 4프레임
-      SMALL_LEN: 0.5,      // 이 길이(m) 미만이면 소형 물체(공)로 봄
-      MIN_DX_RATIO: 0.14,  // 트랙 최소 횡이동(버퍼 폭 대비) — 약 45px, 화면을 스치는 노이즈만 차단
-      MAX_JUMP_RATIO: 0.45,// 프레임 간 최대 이동(버퍼 폭 대비) — 넘으면 새 트랙
-      MAX_CV: 0.65,        // 폭 변동(CV) 65% 초과 트랙만 폐기 (사선 접근으로 크기가 변하는 건 통과)
-      W_P80: 0.80,         // 기준 폭 = 폭 배열의 80백분위수 (가장자리에서 잘린 좁은 폭 무시)
-      W_JUMP_RATIO: 2.2,   // 프레임 폭이 이전 대비 이 배수 이상/이하로 튀면 아웃라이어
-      W_JUMP_LOST: 3,      // 아웃라이어 프레임이 연속 이만큼이면 트랙 폐기
-      DILATE_R: 2,         // 끊어진 차체 조각을 잇는 팽창 반경(버퍼 px ≈ 화면 6px)
-      DILATE_R_SMALL: 1,   // 작은 공은 1px만 팽창 (크기 부풀림 방지)
-      MAX_KMH_ROAD: 250,   // 도로 대상(차) 비현실 속도 상한
-      MAX_KMH_BALL: 200,   // 공 대상 비현실 속도 상한
-      MAX_KMH: 400,        // 그 밖의 대상 절대 상한
-      ROAD_MAX_ASPECT: 1.8,// 차량인데 높이가 폭의 1.8배를 넘는 박스 = 차체 일부만 잡힌 것(폭 축소 → 속도 뻥튀기)
-      WARMUP_FRAMES: 10,   // 배경 모델이 자리잡기까지의 프레임 수
-      LOST_LIMIT: 5,       // 이 프레임 동안 안 보이면 트랙 종료
-      LENGTH_CAP: 90       // 트랙 최대 프레임
-    };
-    const auto = {
-      track: null,
-      lost: 0,
-      wBad: 0,
-      lastBlob: null,
-      shake: false,
-      lastGrade: "",
-      lastResult: null,
-      holdUntil: 0
-    };
-    let bgGray = null;      // 배경 모델(이동 평균)
-    let bgFrames = 0;
-    let bgMask = null;
-    let dilMask = null;
-    let dilTmp = null;
-    let diffMask = null;
-    let labelBuf = null;
-    let bgLabelBuf = null;
-    let stackBuf = null;
+    // AI 추론 입력 캔버스
+    const aiCanvas = document.createElement("canvas");
+    aiCanvas.width = 640;
+    aiCanvas.height = 360;
+    const aiCtx = aiCanvas.getContext("2d", { willReadFrequently: false });
 
-    // 시뮬레이션
+    // AI 엔진 상태
+    const ai = {
+      status: "idle",        // idle | loading | ready | error
+      model: null,
+      backend: "",
+      error: "",
+      busy: false,
+      lastRun: 0,
+      inferMs: 0,
+      inferFps: 0,
+      detCount: 0,
+      tracks: [],
+      nextId: 1,
+      lastResult: null,
+      lastGrade: "",
+      holdUntil: 0,
+      primary: null
+    };
+
+    // 테스트 시뮬레이션
     let sim = null;
     let simTailUntil = 0;
 
@@ -827,21 +834,19 @@
       statusText.textContent = text;
     }
 
-    // 측정 직후에는 결과 메시지를 잠시 그대로 보여 줍니다
-    function setAutoStatus(st, text) {
-      if (performance.now() < auto.holdUntil) return;
+    function setAiStatus(st, text) {
+      if (performance.now() < ai.holdUntil) return;
       setStatus(st, text);
     }
 
-    // 게이트에 걸려 기록되지 않았을 때 — 이유를 2초간 상태바에 고정해 보여 줍니다
     function rejectStatus(text) {
-      auto.lastGrade = "";
-      auto.holdUntil = performance.now() + 2000;
+      ai.lastGrade = "";
+      ai.holdUntil = performance.now() + 2000;
       setStatus("arm", text);
     }
 
     function idleStatus() {
-      if (running) setStatus("live", "감지 중");
+      if (running) setStatus("live", method === "ai" ? "AI 감지 중" : "감지 중");
       else setStatus("", "대기 중");
     }
 
@@ -850,7 +855,6 @@
       return (Math.round(n * 100) / 100) + " m";
     }
 
-    // 작은 물체(공)는 소수점을 더 보여 줍니다: 0.073 m
     function formatLen(v) {
       const n = Number(v) || 0;
       if (n < 0.1) return (Math.round(n * 1000) / 1000) + " m";
@@ -865,8 +869,7 @@
       return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
     }
 
-    // 백분위수 — 세로 화면에서 가장자리에 걸쳐 잘린 좁은 폭을 빼고
-    // 차가 화면 안쪽에 있을 때의 "진짜 전체 폭"에 가깝게 잡기 위해 씁니다.
+    // 백분위수 — 가장자리에 걸쳐 잘린 좁은 폭을 빼고 '진짜 전체 폭'에 가깝게
     function percentile(arr, p) {
       const a = arr.slice().sort((x, y) => x - y);
       if (!a.length) return 0;
@@ -883,45 +886,146 @@
       return Math.sqrt(varr) / mean;
     }
 
+    function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+    function iouOf(a, b) {
+      const ax2 = a.x + a.w, ay2 = a.y + a.h;
+      const bx2 = b.x + b.w, by2 = b.y + b.h;
+      const ix = Math.max(0, Math.min(ax2, bx2) - Math.max(a.x, b.x));
+      const iy = Math.max(0, Math.min(ay2, by2) - Math.max(a.y, b.y));
+      const inter = ix * iy;
+      if (inter <= 0) return 0;
+      const uni = a.w * a.h + b.w * b.h - inter;
+      return uni > 0 ? inter / uni : 0;
+    }
+
+    // ══════════════ AI 모델 상태 배지 ══════════════
+    function setAiBadge(state, text) {
+      aiBadge.className = "ai-badge" + (state ? " " + state : "");
+      aiBadgeText.textContent = text;
+      aiSwitchBtn.hidden = state !== "error";
+    }
+
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = src;
+        s.async = true;
+        let done = false;
+        const timer = setTimeout(() => {
+          if (done) return;
+          done = true;
+          reject(new Error("시간 초과: " + src));
+        }, 25000);
+        s.onload = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        s.onerror = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          reject(new Error("스크립트 로드 실패: " + src));
+        };
+        document.head.appendChild(s);
+      });
+    }
+
+    async function initAI() {
+      if (ai.status === "loading" || ai.status === "ready") return;
+      ai.status = "loading";
+      setAiBadge("loading", "🤖 AI 모델 불러오는 중...");
+      try {
+        if (typeof tf === "undefined") await loadScript(TF_URL);
+        if (typeof tf === "undefined") throw new Error("TensorFlow.js를 불러오지 못했습니다");
+        try {
+          await tf.setBackend("webgl");
+        } catch (e) { /* webgl 없으면 기본 백엔드 유지 */ }
+        try { await tf.ready(); } catch (e) {}
+        ai.backend = (tf.getBackend && tf.getBackend()) || "";
+
+        if (typeof cocoSsd === "undefined") await loadScript(COCO_URL);
+        if (typeof cocoSsd === "undefined") throw new Error("COCO-SSD를 불러오지 못했습니다");
+
+        const model = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+        ai.model = model;
+        ai.status = "ready";
+        setAiBadge("ready", "🤖 AI 준비 완료");
+        showError("");
+        if (!running && !sim) setStatus("", "AI 준비 완료 · 대상을 비추면 자동으로 잡습니다");
+        renderAiMeta();
+      } catch (err) {
+        ai.status = "error";
+        ai.error = (err && err.message) ? err.message : String(err);
+        setAiBadge("error", "⚠️ AI 모델을 불러오지 못했습니다 — 📏 기준선 통과 모드로 바꿔 쓰세요");
+        showError("AI 모델 로드 실패: " + ai.error + " · 이 경우 📏 기준선 통과(A↔B) 모드로 측정해 주세요. 테스트 버튼은 AI 모델 없이도 동작합니다.");
+        renderAiMeta();
+      }
+    }
+
+    function renderAiMeta() {
+      const obj = currentObject();
+      const cls = obj.road ? AI_CFG.CAR_CLASSES : AI_CFG.BALL_CLASSES;
+      const conf = obj.road ? AI_CFG.CAR_CONF : AI_CFG.BALL_CONF;
+      const parts = [
+        "AI 클래스: <b>" + cls.join(" · ") + "</b> (신뢰도 " + Math.round(conf * 100) + "% 이상)"
+      ];
+      if (ai.status === "ready") {
+        parts.push("백엔드 <b>" + (ai.backend || "-") + "</b> · 추론 <b>" + ai.inferFps.toFixed(1) + " fps</b> · 마지막 감지 <b>" + ai.detCount + "개</b>");
+      } else if (ai.status === "loading") {
+        parts.push("모델 로딩 중 — 잠시 후 자동으로 켜집니다");
+      } else if (ai.status === "error") {
+        parts.push("모델 없이도 <b>테스트 버튼</b>으로 계산 검증이 가능합니다");
+      }
+      aiMeta.innerHTML = parts.join("<br>");
+    }
+
     // ══════════════ 화면 구성 전환 ══════════════
     function renderMethod() {
-      const isAuto = method === "auto";
-      methodAutoBtn.classList.toggle("active", isAuto);
-      methodAutoBtn.setAttribute("aria-pressed", String(isAuto));
-      methodLinesBtn.classList.toggle("active", !isAuto);
-      methodLinesBtn.setAttribute("aria-pressed", String(!isAuto));
+      const isAi = method === "ai";
+      methodAiBtn.classList.toggle("active", isAi);
+      methodAiBtn.setAttribute("aria-pressed", String(isAi));
+      methodLinesBtn.classList.toggle("active", !isAi);
+      methodLinesBtn.setAttribute("aria-pressed", String(!isAi));
 
-      autoTip.hidden = !isAuto;
-      linesTip.hidden = isAuto;
-      objectField.hidden = !isAuto;
-      objToggle.hidden = isAuto;
-      distanceField.hidden = isAuto;
-      lineAField.hidden = isAuto;
-      lineBField.hidden = isAuto;
+      autoTip.hidden = !isAi;
+      linesTip.hidden = isAi;
+      objectField.hidden = !isAi;
+      objToggle.hidden = isAi;
+      distanceField.hidden = isAi;
+      lineAField.hidden = isAi;
+      lineBField.hidden = isAi;
+      sensField.hidden = isAi;
+      aiBadge.hidden = !isAi;
 
-      subLead.innerHTML = isAuto
-        ? '거리 입력 없이 <strong>대상만 고르고 비추면</strong> 카메라가 움직이는 물체를 스스로 따라가며 속도를 계산합니다.'
+      subLead.innerHTML = isAi
+        ? '브라우저 안에서 <strong>AI가 차·트럭·버스·공을 직접 인식</strong>해 따라가며 속도를 계산합니다. 거리 입력은 필요 없습니다.'
         : '파란선(A)과 빨간선(B) 사이의 <strong>실제 거리(m)</strong>를 입력한 뒤 카메라를 켜세요. 물체가 두 선을 차례로 통과하면 통과 시간으로 시속을 계산합니다.';
       renderPresets();
       renderSimLabel();
       renderObjectGrid();
       updateModeLabels();
+      renderAiMeta();
     }
 
     function updateModeLabels() {
-      const cfg = MODE_CFG[mode];
       const isCar = mode === "car";
       modeCarBtn.classList.toggle("active", isCar);
       modeCarBtn.setAttribute("aria-pressed", String(isCar));
       modeBallBtn.classList.toggle("active", !isCar);
       modeBallBtn.setAttribute("aria-pressed", String(!isCar));
       objLenLabel.textContent = formatLen(currentObject().len);
-      hudUnit.textContent = method === "auto" ? "km/h · 자동 추적" : "km/h · 최근 측정";
-      if (method === "lines") simBtn.textContent = cfg.simLabel;
+      hudUnit.textContent = method === "ai" ? "km/h · AI 자동 추적" : "km/h · 최근 측정";
     }
 
     function renderSimLabel() {
-      simBtn.textContent = method === "auto" ? "테스트 통과 실행" : MODE_CFG[mode].simLabel;
+      if (method === "ai") {
+        simBtn.textContent = currentObject().road ? "테스트 차량 통과" : "테스트 공 통과";
+      } else {
+        simBtn.textContent = MODE_CFG[mode].simLabel;
+      }
     }
 
     function renderObjectGrid() {
@@ -940,20 +1044,23 @@
           objectGrid.querySelectorAll("button").forEach(x => {
             x.classList.toggle("active", x.dataset.key === objectKey);
           });
-          resetAutoState();
+          resetTracks();
           objLenLabel.textContent = formatLen(o.len);
-          if (!running && !sim && !triggerState) setStatus("", "대기 중");
+          renderSimLabel();
+          renderAiMeta();
+          if (!running && !sim) setStatus("", "대기 중");
         });
         objectGrid.appendChild(b);
       });
     }
 
     function setMethod(next) {
-      if (next !== "auto" && next !== "lines") return;
+      if (next !== "ai" && next !== "lines") return;
       if (next === method) return;
       method = next;
       triggerState = null;
-      resetAutoState();
+      resetTracks();
+      prevGray = null;
       renderMethod();
       if (next === "lines") {
         renderPresets();
@@ -965,8 +1072,9 @@
       else idleStatus();
     }
 
-    methodAutoBtn.addEventListener("click", () => setMethod("auto"));
+    methodAiBtn.addEventListener("click", () => setMethod("ai"));
     methodLinesBtn.addEventListener("click", () => setMethod("lines"));
+    aiSwitchBtn.addEventListener("click", () => setMethod("lines"));
 
     function setTarget(next) {
       if (!MODE_CFG[next] || next === mode) return;
@@ -1017,7 +1125,6 @@
       updatePresetActive();
     }
 
-    // 카메라 거리 D → A↔B 실제 거리 자동 계산
     function syncAutoDistance() {
       if (!autoDistChk.checked) return;
       const D = Math.max(0.1, Number(camDistInput.value) || 0.1);
@@ -1055,7 +1162,7 @@
     sensSlider.addEventListener("input", () => {
       const v = Number(sensSlider.value);
       const tag = v <= 20 ? "민감" : v >= 32 ? "둔감" : "보통";
-      sensLabel.textContent = `${tag} (${v})`;
+      sensLabel.textContent = tag + " (" + v + ")";
     });
 
     autoDistChk.addEventListener("change", () => {
@@ -1069,37 +1176,24 @@
     });
     camDistInput.addEventListener("input", syncAutoDistance);
 
-    // ══════════════ 버퍼 준비 ══════════════
+    // ══════════════ 버퍼 준비 (기준선 모드) ══════════════
     function setupBuffers() {
       const ar = canvas.height / Math.max(1, canvas.width);
       BH = Math.max(120, Math.min(400, Math.round(BW * ar)));
       offCanvas.width = BW;
       offCanvas.height = BH;
       prevGray = null;
-      allocAutoBuffers();
     }
 
-    function allocAutoBuffers() {
-      const n = BW * BH;
-      bgGray = new Float32Array(n);
-      bgMask = new Uint8Array(n);
-      dilMask = new Uint8Array(n);
-      dilTmp = new Uint8Array(n);
-      diffMask = new Uint8Array(n);
-      labelBuf = new Uint32Array(n);
-      bgLabelBuf = new Uint32Array(n);
-      stackBuf = new Int32Array(n);
-      bgFrames = 0;
-    }
-
-    function resetAutoState() {
-      auto.track = null;
-      auto.lost = 0;
-      auto.wBad = 0;
-      auto.lastBlob = null;
-      auto.shake = false;
-      prevGray = null;
-      if (bgGray) { bgGray.fill(0); bgFrames = 0; }
+    function fitAiCanvas() {
+      const vw = video.videoWidth || canvas.width;
+      const vh = video.videoHeight || canvas.height;
+      const w = Math.min(AI_CFG.MAX_INPUT_W, vw || AI_CFG.MAX_INPUT_W);
+      const h = Math.max(2, Math.round(w * (vh / Math.max(1, vw))));
+      if (aiCanvas.width !== w || aiCanvas.height !== h) {
+        aiCanvas.width = w;
+        aiCanvas.height = h;
+      }
     }
 
     function fitCanvasToVideo() {
@@ -1112,6 +1206,7 @@
       canvas.height = ch;
       stageWrap.style.aspectRatio = vw + " / " + vh;
       setupBuffers();
+      fitAiCanvas();
     }
 
     async function loadCameras(preserveId) {
@@ -1127,7 +1222,7 @@
         cams.forEach((c, idx) => {
           const opt = document.createElement("option");
           opt.value = c.deviceId;
-          opt.textContent = c.label || `카메라 ${idx + 1}`;
+          opt.textContent = c.label || ("카메라 " + (idx + 1));
           cameraSelect.appendChild(opt);
         });
         const want = preserveId || "";
@@ -1144,19 +1239,12 @@
         return;
       }
       logList.innerHTML = logs.map(l => {
-        const badge = l.grade ? `<span class="grade g${l.grade}">${l.grade}</span>` : "";
-        const tag = `<span class="tag">${l.tag}</span>`;
-        return `
-        <div class="log-item">
-          <div>
-            <div class="head"><strong>${l.dir}</strong> ${badge} ${tag}</div>
-            <div class="meta">${l.tStr} · ${l.detail}</div>
-          </div>
-          <div class="kmh">${l.kmh.toFixed(1)}<span style="font-size:10px;font-weight:600;color:var(--muted)"> km/h</span></div>
-        </div>`;
+        const badge = l.grade ? '<span class="grade g' + l.grade + '">' + l.grade + "</span>" : "";
+        const tag = '<span class="tag">' + l.tag + "</span>";
+        return '\n        <div class="log-item">\n          <div>\n            <div class="head"><strong>' + l.dir + "</strong> " + badge + " " + tag + "</div>\n            <div class=\"meta\">" + l.tStr + " · " + l.detail + "</div>\n          </div>\n          <div class=\"kmh\">" + l.kmh.toFixed(1) + '<span style="font-size:10px;font-weight:600;color:var(--muted)"> km/h</span></div>\n        </div>';
       }).join("");
-      const max = Math.max(...logs.map(l => l.kmh));
-      maxSpeedLabel.textContent = `최고 ${max.toFixed(1)} km/h`;
+      const max = Math.max.apply(null, logs.map(l => l.kmh));
+      maxSpeedLabel.textContent = "최고 " + max.toFixed(1) + " km/h";
     }
 
     function addLog(entry) {
@@ -1227,455 +1315,427 @@
       return true;
     }
 
-    // ══════════════ 자동 추적 알고리즘 ══════════════
-    // 1) 320×180 그레이 버퍼
-    // 2) 이전 프레임과의 차분(|cur-prev| > threshold) 으로 "지금 움직이는" 픽셀 추출
-    // 3) 배경 모델(|cur-bg|)의 연결 덩어리 = 물체의 실제 외곽 → bbox · 중심 · 폭
-    //    (차분만 쓰면 물체 내부가 빠지고 이동 잔상·블러가 폭에 섞임)
-    //    차체·유리·바퀴처럼 배경색과 비슷한 부분은 마스크가 끊겨 폭이 1/4로 쪼그라들고
-    //    속도가 5~7배 뻥튀기되므로, 팽창(dilation)으로 근접 조각을 한 덩어리로 묶고
-    //    폭·중심은 팽창 전 원래 마스크의 외곽으로 계산합니다.
-    // 4) 한 방향으로 일관되게 움직이면 트랙 누적 → 초록 박스 + 점선 궤적
-    // 5) 트랙 종료 시 기준 폭(p80)으로 실제 이동거리·속도·신뢰도 등급 산출
-    //    (폭 변동 65% 초과 · 프레임 부족 · 이동 부족 트랙은 엉터리로 보고 기록하지 않음)
-    // 팽창(dilation) — 차체·유리·바퀴 등 배경과 색이 비슷해 끊긴 조각을 이어 붙입니다.
-    // 가로·세로 분리 패스라 반경이 작을 때(1~3px) 비용이 가볍습니다.
-    function dilateMask(src, dst, r) {
-      if (r <= 0) { dst.set(src); return; }
-      for (let y = 0; y < BH; y++) {
-        const row = y * BW;
-        for (let x = 0; x < BW; x++) {
-          const x0 = x - r < 0 ? 0 : x - r;
-          const x1 = x + r > BW - 1 ? BW - 1 : x + r;
-          let v = 0;
-          for (let k = x0; k <= x1; k++) { if (src[row + k]) { v = 1; break; } }
-          dilTmp[row + x] = v;
-        }
-      }
-      for (let x = 0; x < BW; x++) {
-        for (let y = 0; y < BH; y++) {
-          const y0 = y - r < 0 ? 0 : y - r;
-          const y1 = y + r > BH - 1 ? BH - 1 : y + r;
-          let v = 0;
-          for (let k = y0; k <= y1; k++) { if (dilTmp[k * BW + x]) { v = 1; break; } }
-          dst[y * BW + x] = v;
-        }
-      }
+    // ══════════════ v4 AI 객체 트래킹 ══════════════
+    // 1) 프레임마다 COCO-SSD 추론 → 대상(차량군/공) 클래스 + 신뢰도 기준으로 후보만 남김
+    // 2) 좌표는 화면 대비 0~1 비율로 바꿔 다중 객체 트래킹 (IoU + 중심 거리 매칭)
+    // 3) 좌우 가장자리(8%)에 닿은 박스는 '잘린 프레임'으로 표시 → 기준 폭 산정에서 제외
+    // 4) 트랙 종료 시 중앙 완전 프레임 폭의 중앙값(없으면 p80)을 자로 사용
+    //    → 실제 길이(m) / 기준 폭(px) 비율로 이동 거리·속도 계산
+    // 5) 4프레임 미만·이동 부족·폭 변동 급변·비현실 속도는 기록하지 않음
+    function resetTracks() {
+      ai.tracks = [];
+      ai.primary = null;
+      ai.lastResult = null;
+      ai.lastGrade = "";
     }
 
-    // 팽창 마스크로 연결 덩어리를 묶되, 폭·중심은 팽창 전 원래 마스크(orig)의 외곽으로 계산합니다.
-    // → 끊긴 차체 조각들이 하나의 차량 박스로 묶이면서도, 공 크기는 팽창한 만큼 부풀지 않습니다.
-    function componentsMerged(mask, orig, label, minArea) {
-      const n = BW * BH;
-      label.fill(0);
-      const out = [];
-      let comp = 0;
-      for (let i = 0; i < n; i++) {
-        if (!mask[i] || label[i]) continue;
-        comp++;
-        let sp = 0;
-        stackBuf[sp++] = i;
-        label[i] = comp;
-        let count = 0, minX = BW, maxX = -1, minY = BH, maxY = -1;
-        let dMinX = BW, dMaxX = -1;
-        while (sp > 0) {
-          const p = stackBuf[--sp];
-          const x = p % BW;
-          const y = (p - x) / BW;
-          if (x < dMinX) dMinX = x;
-          if (x > dMaxX) dMaxX = x;
-          if (orig[p]) {
-            count++;
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-          }
-          if (x > 0) { const q = p - 1; if (mask[q] && !label[q]) { label[q] = comp; stackBuf[sp++] = q; } }
-          if (x < BW - 1) { const q = p + 1; if (mask[q] && !label[q]) { label[q] = comp; stackBuf[sp++] = q; } }
-          if (p >= BW) { const q = p - BW; if (mask[q] && !label[q]) { label[q] = comp; stackBuf[sp++] = q; } }
-          if (p < n - BW) { const q = p + BW; if (mask[q] && !label[q]) { label[q] = comp; stackBuf[sp++] = q; } }
-        }
-        if (count >= minArea) out.push({ count, minX, maxX, minY, maxY, dMinX, dMaxX });
-      }
-      return out;
+    function allowedClasses(obj) {
+      return obj.road ? AI_CFG.CAR_CLASSES : AI_CFG.BALL_CLASSES;
     }
 
-    // 후보 덩어리 안에 "지금 움직이는" 픽셀이 있는지
-    function overlapsDiff(c) {
-      for (let y = c.minY; y <= c.maxY; y++) {
-        const row = y * BW;
-        for (let x = c.minX; x <= c.maxX; x++) {
-          if (diffMask[row + x]) return true;
-        }
-      }
-      return false;
+    function confFloor(obj) {
+      return obj.road ? AI_CFG.CAR_CONF : AI_CFG.BALL_CONF;
     }
 
-    function toBlob(c) {
+    function centerOf(b) { return { cx: b.x + b.w / 2, cy: b.y + b.h / 2 }; }
+
+    function makeFrame(det, t) {
+      const m = AI_CFG.EDGE_MARGIN;
+      const clipL = det.x <= m;
+      const clipR = det.x + det.w >= 1 - m;
+      const c = centerOf(det);
       return {
-        count: c.count, minX: c.minX, maxX: c.maxX, minY: c.minY, maxY: c.maxY,
-        cx: (c.minX + c.maxX) / 2,
-        cy: (c.minY + c.maxY) / 2,
-        w: Math.max(1, c.maxX - c.minX),
-        h: Math.max(1, c.maxY - c.minY)
+        t, x: det.x, y: det.y, w: det.w, h: det.h,
+        cx: c.cx, cy: c.cy, conf: det.score,
+        clipL, clipR, border: clipL || clipR
       };
     }
 
-    function pickBlob(blobs) {
-      if (!blobs.length) return null;
-      let best = blobs[0], bestArea = -1;
-      for (const b of blobs) {
-        const area = (b.maxX - b.minX + 1) * (b.maxY - b.minY + 1);
-        if (area > bestArea) { bestArea = area; best = b; }
-      }
-      return best;
+    function newTrack(det, t) {
+      const tr = {
+        id: ai.nextId++,
+        label: det.label,
+        objKey,
+        frames: [makeFrame(det, t)],
+        missed: 0,
+        lastT: t,
+        done: false
+      };
+      return tr;
     }
 
-    function finalizeTrack(track) {
-      const frames = track.frames;
-      const obj = currentObject();
-      auto.lastBlob = null;
-      if (!frames || frames.length < 2) { auto.track = null; auto.wBad = 0; return; }
+    function trackPush(tr, det, t) {
+      const f = makeFrame(det, t);
+      const frames = tr.frames;
+      const last = frames[frames.length - 1];
 
-      // ── 세로 화면 가장자리 보정 ────────────────────────────────────
-      // 아이폰 세로 화면에서는 차가 거의 매 프레임 좌우 가장자리에 걸칩니다.
-      // 걸친 프레임의 폭은 잘려서 작고 중심도 안쪽으로 밀려 있어서, 그대로 쓰면
-      // 트랙을 걸러 버리거나 속도가 엉뚜하게 나옵니다. 그래서
-      //   · 기준 폭(mw)은 '화면 안쪽에 온전히 들어온 프레임'의 80백분위수.
-      //     그런 프레임이 3개 미만(차가 화면 폭을 거의 다 체움)이면 '가장 크게 보인 폭'.
-      //     (걸린 프레임의 폭은 위치가 정하는 값이라 전체 폭 추정에 쓸 수 없습니다)
-      //   · 걸린 프레임의 이동 위치는 보이는 한쪽 끝 + 추정 폭/2 로 진짜 중심을 복원
-      //   · 폭 변동(cv)은 온전히 들어온 프레임으로만. 그런 프레임이 3개 미만이면
-      //     잴 수 없으므로 이 게이트를 건너뜁니다(종횡비·속도 게이트는 그대로).
+      // 중심이 너무 멀리 튀면 같은 물체가 아님
+      const jump = Math.hypot(f.cx - last.cx, f.cy - last.cy);
+      if (jump > AI_CFG.MAX_JUMP) {
+        finalizeTrack(tr, "jump");
+        return null;
+      }
+
+      // 방향이 뚜렷하게 뒤집히면 새 트랙으로
+      if (frames.length >= 3) {
+        const a = frames[frames.length - 3];
+        const b = frames[frames.length - 2];
+        const prevDx = b.cx - a.cx;
+        const dx = f.cx - b.cx;
+        if (prevDx * dx < 0 && Math.abs(prevDx) > AI_CFG.STOP_EPS && Math.abs(dx) > AI_CFG.STOP_EPS) {
+          finalizeTrack(tr, "reverse");
+          return null;
+        }
+      }
+
+      // 멈춰 있는 물체(주차된 차) — 길게 잡히는데 이동이 없으면 트랙 종료
+      if (frames.length >= 8) {
+        const back = frames[frames.length - 6];
+        if (back && Math.abs(f.cx - back.cx) < AI_CFG.STOP_EPS) {
+          finalizeTrack(tr, "stopped");
+          return null;
+        }
+      }
+
+      frames.push(f);
+      tr.lastT = t;
+      tr.missed = 0;
+      if (frames.length > AI_CFG.MAX_FRAMES) frames.shift();
+      if (frames.length >= AI_CFG.MAX_FRAMES) { finalizeTrack(tr, "cap"); return null; }
+      return tr;
+    }
+
+    function trackUpdate(dets, t) {
+      const tracks = ai.tracks.filter(tr => !tr.done);
+      const usedDet = new Array(dets.length).fill(false);
+      const usedTrack = new Set();
+
+      // 매칭 후보를 비용순으로 정렬해 탐욕 매칭
+      const pairs = [];
+      for (let i = 0; i < dets.length; i++) {
+        for (let j = 0; j < tracks.length; j++) {
+          const tr = tracks[j];
+          if (tr.label !== dets[i].label) continue;
+          const last = tr.frames[tr.frames.length - 1];
+          const iou = iouOf(last, dets[i]);
+          const dc = centerOf(dets[i]);
+          const dist = Math.hypot(dc.cx - last.cx, dc.cy - last.cy);
+          if (iou >= AI_CFG.MATCH_IOU || dist <= AI_CFG.MATCH_DIST) {
+            pairs.push({ i, j, cost: (1 - iou) + dist * 1.2 });
+          }
+        }
+      }
+      pairs.sort((a, b) => a.cost - b.cost);
+      for (const p of pairs) {
+        if (usedDet[p.i] || usedTrack.has(p.j)) continue;
+        if (tracks[p.j].done) continue;
+        usedDet[p.i] = true;
+        usedTrack.add(p.j);
+        trackPush(tracks[p.j], dets[p.i], t);
+      }
+
+      // 매칭되지 않은 감지 = 새 트랙 (동시 추적은 최대 8개)
+      const liveCount = ai.tracks.filter(x => !x.done).length;
+      for (let i = 0; i < dets.length; i++) {
+        if (usedDet[i]) continue;
+        if (ai.tracks.filter(x => !x.done).length >= 8) break;
+        const tr = newTrack(dets[i], t);
+        ai.tracks.push(tr);
+        if (liveCount === 0) setAiStatus("lock", "🎯 AI 락온 · " + dets[i].label + " 추적 시작");
+      }
+
+      // 이번 프레임에 못 본 트랙
+      for (const tr of ai.tracks) {
+        if (tr.done) continue;
+        if (tr.lastT !== t) {
+          tr.missed++;
+          if (tr.missed >= AI_CFG.LOST_LIMIT) finalizeTrack(tr, "lost");
+        }
+      }
+
+      ai.tracks = ai.tracks.filter(tr => !tr.done);
+      ai.detCount = dets.length;
+      updatePrimary();
+    }
+
+    function updatePrimary() {
+      let best = null, bestScore = -1;
+      for (const tr of ai.tracks) {
+        if (tr.done) continue;
+        const f = tr.frames[tr.frames.length - 1];
+        // 실제로 '움직이는' 트랙을 우선 — 주차된 차가 큰 박스로 잡혀도 밀리지 않게
+        const motion = trackMotion(tr);
+        const score = (motion > 0.02 ? 12 : 0) + tr.frames.filter(x => !x.border).length * 2 + tr.frames.length + f.conf * 3;
+        if (score > bestScore) { bestScore = score; best = tr; }
+      }
+      ai.primary = best;
+    }
+
+    // 최근 프레임에서 실제로 얼마나 움직였는지 (화면 폭 대비)
+    function trackMotion(tr) {
+      const fr = tr.frames;
+      if (fr.length < 2) return 0;
+      let maxDx = 0;
+      for (let i = 0; i < fr.length; i++) {
+        const d = Math.abs(fr[i].cx - fr[0].cx);
+        if (d > maxDx) maxDx = d;
+      }
+      return maxDx;
+    }
+
+    // 트랙 프레임들로 속도 중간 추정 (오버레이 라벨용)
+    function estimateFromFrames(frames, obj, opts) {
+      if (!frames || frames.length < 2) return null;
       const inner = frames.filter(f => !f.border);
-      const span = inner.length >= 3 ? inner : frames;   // 이동거리·시간을 잴 구간
-      const cvOK = inner.length >= 3;
-      const mw = cvOK
-        ? percentile(inner.map(f => f.w), AUTO.W_P80)
-        : Math.max.apply(null, frames.map(f => f.w));
-      const cxOf = f => f.clipL ? (f.maxX - mw / 2) : f.clipR ? (f.minX + mw / 2) : f.cx;
-
-      const first = span[0];
-      const last = span[span.length - 1];
-      const dxPx = Math.abs(cxOf(last) - cxOf(first));
-      const mh = median(frames.map(f => f.h));
-      const cv = cvOK ? cvOf(inner.map(f => f.w)) : 0;
+      const innerOk = inner.length >= AI_CFG.MIN_INNER;
+      const mw = inner.length ? median(inner.map(f => f.w)) : percentile(frames.map(f => f.w), 0.8);
+      if (!mw || mw <= 0) return null;
+      const cxOf = f => f.clipL ? (f.x + f.w - mw / 2) : f.clipR ? (f.x + mw / 2) : f.cx;
+      const first = frames[0], last = frames[frames.length - 1];
+      const dx = Math.abs(cxOf(last) - cxOf(first));
       const dt = (last.t - first.t) / 1000;
-      auto.track = null;
-      auto.lost = 0;
-      auto.wBad = 0;
+      if (dt <= 0) return null;
+      const realM = (dx / mw) * obj.len;
+      const kmh = (realM / dt) * 3.6;
+      return { kmh, dx, dt, mw, realM, innerCount: inner.length, innerOk };
+    }
 
-      const dirTxt = last.cx > first.cx ? "좌 → 우" : "우 → 좌";
-      auto.lastResult = {
-        frames: frames.length, dxPx, medianW: mw, cv, dt, dir: dirTxt, obj: obj.name,
-        inner: inner.length, cvMeasured: cvOK
+    function finalizeTrack(tr, reason) {
+      if (!tr || tr.done) return;
+      tr.done = true;
+      const frames = tr.frames;
+      const obj = OBJECT_MAP[tr.objKey] || currentObject();
+
+      const inner = frames.filter(f => !f.border);
+      const innerOk = inner.length >= AI_CFG.MIN_INNER;
+      // 기준 폭: 화면 중앙 구간에 온전히 들어온 프레임들의 폭 중앙값, 없으면 상위 p80
+      const mw = inner.length ? median(inner.map(f => f.w)) : percentile(frames.map(f => f.w), 0.8);
+      const cxOf = f => f.clipL ? (f.x + f.w - mw / 2) : f.clipR ? (f.x + mw / 2) : f.cx;
+
+      ai.lastResult = {
+        frames: frames.length,
+        inner: inner.length,
+        reason: reason || "",
+        obj: obj.name,
+        label: tr.label
       };
 
-      // 판정 최소 조건 — 프레임 수(차·공 공통 4)와 횡이동(화면 폭 14% ≈ 45px)
-      const minFrames = obj.len < AUTO.SMALL_LEN ? AUTO.MIN_FRAMES_SMALL : AUTO.MIN_FRAMES;
-      const minDx = BW * AUTO.MIN_DX_RATIO;
-      if (frames.length < minFrames) {
-        auto.lastResult.reason = "too few frames " + frames.length;
-        rejectStatus("프레임 부족 · 기록 안 함 (" + frames.length + "프레임)");
-        return; // 판정 최소 조건 미달 — 기록하지 않음
+      if (frames.length < AI_CFG.MIN_FRAMES || !mw) {
+        ai.lastResult.reason = "too few frames " + frames.length;
+        return;   // 너무 짧은 순간 튐 — 조용히 버림
       }
-      if (dxPx < minDx) {
-        auto.lastResult.reason = "moved too little " + dxPx.toFixed(0) + "px";
-        rejectStatus("이동 짧음 · 기록 안 함 (" + dxPx.toFixed(0) + "px)");
-        return; // 횡이동 부족 — 기록하지 않음
-      }
-      if (dt <= 0 || mw <= 0) return;
 
-      // 폭이 들쭉날쭉한 불안정 트랙(가짜 물체·끊긴 조각)은 기록하지 않고 폐기합니다
-      if (cvOK && cv > AUTO.MAX_CV) {
-        auto.lastResult.reason = "unstable width cv " + cv.toFixed(2);
+      const first = frames[0], last = frames[frames.length - 1];
+      const dx = Math.abs(cxOf(last) - cxOf(first));
+      const dt = (last.t - first.t) / 1000;
+      const cv = innerOk ? cvOf(inner.map(f => f.w)) : 0;
+      const mh = median(frames.map(f => f.h));
+      const conf = percentile(frames.map(f => f.conf), 0.5);
+      const realM = (dx / mw) * obj.len;
+
+      ai.lastResult.dx = dx;
+      ai.lastResult.dt = dt;
+      ai.lastResult.medianW = mw;
+      ai.lastResult.realM = realM;
+      ai.lastResult.cv = cv;
+
+      // 이동이 거의 없는 트랙(정지·노이즈)은 기록하지 않고 조용히 버림
+      if (dx < AI_CFG.MIN_DX || realM < obj.len * AI_CFG.MIN_MOVE_LEN || dt < AI_CFG.MIN_DT) {
+        ai.lastResult.reason = "moved too little dx=" + dx.toFixed(3) + " realM=" + realM.toFixed(2);
+        return;
+      }
+
+      if (innerOk && cv > AI_CFG.MAX_CV) {
+        ai.lastResult.reason = "unstable width cv " + cv.toFixed(2);
         rejectStatus("크기 변동 큼 · 기록 안 함 (" + (cv * 100).toFixed(0) + "%)");
         return;
       }
 
-      // 차인데 박스가 세로로 길면 차체 일부(창·모서리)만 잡힌 것 — 폭이 작아 속도가 몇 배로 뛴다
-      if (obj.road && mh > mw * AUTO.ROAD_MAX_ASPECT) {
-        auto.lastResult.reason = "road aspect " + (mh / Math.max(1, mw)).toFixed(2);
-        rejectStatus("차 일부만 잡힘 · 차 전체가 보이게 찍어 주세요");
+      if (obj.road && mh > mw * AI_CFG.ROAD_MAX_ASPECT) {
+        ai.lastResult.reason = "road aspect " + (mh / Math.max(0.0001, mw)).toFixed(2);
+        rejectStatus("차 일부만 잡힘 · 차 전체가 옆에서 보이게 찍어 주세요");
         return;
       }
 
-      const realM = (dxPx / mw) * obj.len;
       const kmh = (realM / dt) * 3.6;
-
-      const maxKmh = obj.road ? AUTO.MAX_KMH_ROAD
-        : (obj.len < AUTO.SMALL_LEN ? AUTO.MAX_KMH_BALL : AUTO.MAX_KMH);
+      const maxKmh = obj.road ? AI_CFG.MAX_KMH_ROAD : AI_CFG.MAX_KMH_BALL;
       if (!isFinite(kmh) || kmh < 1 || kmh > maxKmh) {
-        auto.lastResult.reason = "out of range " + kmh.toFixed(1);
+        ai.lastResult.reason = "out of range " + kmh.toFixed(1);
         rejectStatus("속도 범위 밖 " + kmh.toFixed(0) + " km/h · 기록 안 함");
         return;
       }
 
       let grade = "C";
-      if (cvOK && frames.length >= 8 && cv <= 0.15) grade = "A";
+      if (frames.length >= 8 && innerOk && cv <= 0.15) grade = "A";
       else if (frames.length >= 5 && cv <= 0.30) grade = "B";
-      auto.holdUntil = performance.now() + 2500;
-      auto.lastGrade = grade;
-      auto.lastResult.kmh = kmh;
-      auto.lastResult.grade = grade;
-      auto.lastResult.realM = realM;
+
+      const dirTxt = last.cx > first.cx ? "좌 → 우" : "우 → 좌";
+      ai.holdUntil = performance.now() + 2500;
+      ai.lastGrade = grade;
+      ai.lastResult.kmh = kmh;
+      ai.lastResult.grade = grade;
 
       addLog({
         kmh,
         dir: obj.emoji + " " + obj.name + " · " + dirTxt,
-        tag: "자동 추적",
+        tag: "AI 자동 추적",
         grade,
-        detail: `추적 ${frames.length}프레임 · 폭 변동 ${cvOK ? (cv * 100).toFixed(0) + "%" : "--"} · 이동 ${realM.toFixed(1)} m`,
+        detail: "AI " + frames.length + "프레임 · 신뢰도 " + (conf * 100).toFixed(0) + "% · 폭 변동 " +
+          (innerOk ? (cv * 100).toFixed(0) + "%" : "--") + " · 이동 " + realM.toFixed(1) + " m",
         tStr: nowStr(),
-        method: "auto",
+        method: "ai",
         obj: obj.name,
         frames: frames.length,
         cv,
-        medianW: mw
+        medianW: mw,
+        label: tr.label
       });
       setStatus("live", "측정 완료 · " + grade + "등급 " + kmh.toFixed(1) + " km/h");
     }
 
-    // 트랙 프레임 — 가장자리에서 잘렸는지(clipL/clipR)까지 남깁니다.
-    //  나중에 중심을 '보이는 끝 + 전체 폭/2'로 복원하는 데 씁니다.
-    function frameOf(blob, now, atBorder) {
+    // 카메라·모드 전환 시 남은 트랙 마감
+    function finalizeAllTracks() {
+      for (const tr of ai.tracks) {
+        if (!tr.done) finalizeTrack(tr, "flush");
+      }
+      ai.tracks = ai.tracks.filter(tr => !tr.done);
+      updatePrimary();
+    }
+
+    // ══════════════ AI 추론 ══════════════
+    function collectDets(preds) {
+      const obj = currentObject();
+      const allowed = allowedClasses(obj);
+      const floor = confFloor(obj);
+      const out = [];
+      for (let k = 0; k < preds.length; k++) {
+        const p = preds[k];
+        if (!p || !p.bbox || p.bbox.length < 4) continue;
+        const label = String(p.class || "");
+        if (allowed.indexOf(label) < 0) continue;
+        const score = Number(p.score) || 0;
+        if (score < floor) continue;
+        const bw = Number(p.bbox[2]), bh = Number(p.bbox[3]);
+        if (!(bw > 0) || !(bh > 0)) continue;
+        out.push({
+          label,
+          score,
+          x: Number(p.bbox[0]) / aiCanvas.width,
+          y: Number(p.bbox[1]) / aiCanvas.height,
+          w: bw / aiCanvas.width,
+          h: bh / aiCanvas.height
+        });
+      }
+      out.sort((a, b) => b.score - a.score);
+      return out;
+    }
+
+    async function runInference() {
+      if (ai.busy || ai.status !== "ready" || !ai.model) return;
+      const t0 = performance.now();
+      ai.busy = true;
+      try {
+        fitAiCanvas();
+        aiCtx.drawImage(video, 0, 0, aiCanvas.width, aiCanvas.height);
+        const preds = await ai.model.detect(aiCanvas, 20, AI_CFG.SCORE_FLOOR);
+        const t1 = performance.now();
+        if (!running || method !== "ai") return;
+        const dets = collectDets(preds || []);
+        trackUpdate(dets, t0);            // 캡처 시각 기준 (추론 지연 보정)
+        ai.lastRun = performance.now();
+        ai.inferMs = t1 - t0;
+        const inst = 1000 / Math.max(1, ai.lastRun - (ai.prevRun || ai.lastRun - 100));
+        ai.prevRun = ai.lastRun;
+        ai.inferFps = ai.inferFps ? ai.inferFps * 0.8 + inst * 0.2 : inst;
+        if (ai.holdUntil < performance.now()) {
+          if (ai.primary) setAiStatus("lock", "🎯 AI 추적 중 · " + ai.primary.frames.length + "프레임 · " + ai.primary.label);
+          else setAiStatus("live", "AI 감지 중 · 대상을 비추면 자동으로 잡습니다");
+        }
+        if (performance.now() - (ai.lastMeta || 0) > 400) {
+          ai.lastMeta = performance.now();
+          renderAiMeta();
+        }
+      } catch (err) {
+        ai.lastResult = { error: String((err && err.message) || err) };
+        setAiStatus("arm", "AI 추론 오류 · 계속 시도 중");
+      } finally {
+        ai.busy = false;
+      }
+    }
+
+    // ══════════════ 그리기 ══════════════
+    function boxToCanvas(f) {
       return {
-          t: now, cx: blob.cx, cy: blob.cy, w: blob.w, h: blob.h,
-          minX: blob.minX, maxX: blob.maxX, border: atBorder,
-          clipL: blob.minX <= 2, clipR: blob.maxX >= BW - 3
+        x: f.x * canvas.width,
+        y: f.y * canvas.height,
+        w: f.w * canvas.width,
+        h: f.h * canvas.height
       };
     }
 
-    function processAuto(gray, now) {
-      const n = BW * BH;
-      const threshold = Number(sensSlider.value);
+    function drawAiOverlay() {
+      const tracks = ai.tracks.filter(tr => !tr.done);
+      if (!tracks.length) return;
 
-      if (!prevGray || prevGray.length !== n) {
-        prevGray = gray.slice();
-        if (!bgFrames) { bgGray.set(gray); bgFrames = 1; }
-        return;
-      }
-
-      // 1) 이전 프레임과의 차분 → "지금 움직이는" 픽셀
-      let changed = 0;
-      for (let i = 0; i < n; i++) {
-        if (Math.abs(gray[i] - prevGray[i]) > threshold) { diffMask[i] = 1; changed++; } else diffMask[i] = 0;
-      }
-      const ratio = changed / n;
-
-      // 2) 흔들림 판정 — 화면 18% 이상이 한꺼번에 변하면 카메라가 움직인 것
-      if (ratio > AUTO.SHAKE_RATIO) {
-        auto.shake = true;
-        auto.track = null;
-        auto.lost = 0;
-        auto.wBad = 0;
-        auto.lastBlob = null;
-        bgGray.set(gray);
-        bgFrames = 1;
-        prevGray = gray.slice();
-        auto.holdUntil = performance.now() + 2000;
-        setStatus("arm", "흔들림 감지 · 카메라를 고정해 주세요");
-        return;
-      }
-      auto.shake = false;
-
-      const bgReady = bgFrames > AUTO.WARMUP_FRAMES;
-
-      // 3) 배경 모델 갱신 (움직이지 않는 픽셀만 천천히)
-      const alpha = bgFrames < 40 ? 0.12 : 0.04;
-      for (let i = 0; i < n; i++) {
-        if (Math.abs(gray[i] - bgGray[i]) <= threshold) bgGray[i] += alpha * (gray[i] - bgGray[i]);
-      }
-      if (bgFrames < 100000) bgFrames++;
-      prevGray = gray.slice();
-
-      if (!bgReady) {
-        // 배경이 자리잡는 첫 0.2~0.3초는 물체 외곽을 믿을 수 없어 감지를 잠시 미룹니다
-        setAutoStatus("live", "배경 준비 중…");
-        return;
-      }
-
-      // 4) 배경과 다른 덩어리 = 물체의 실제 외곽 (그중 지금 움직이는 것만)
-      //    차체·유리·바퀴처럼 배경색과 비슷해 끊긴 조각은 팽창으로 이어 붙입니다
-      //    (공처럼 작은 물체는 1px~0px만 팽창해 크기가 부풀지 않게)
-      const bt = threshold * 0.7;
-      for (let i = 0; i < n; i++) bgMask[i] = Math.abs(gray[i] - bgGray[i]) > bt ? 1 : 0;
-
-      const objNow = currentObject();
-      const dilR = objNow.len < AUTO.SMALL_LEN ? AUTO.DILATE_R_SMALL : AUTO.DILATE_R;
-      dilateMask(bgMask, dilMask, dilR);
-
-      const comps = componentsMerged(dilMask, bgMask, bgLabelBuf, AUTO.MIN_AREA);
-      const candidates = [];
-      for (const c of comps) {
-        if (c.maxX < 0) continue;                            // 원래 마스크 픽셀이 없음
-        if ((c.dMaxX - c.dMinX + 1) > BW * 0.95) continue;   // 화면 전체가 변한 경우는 물체가 아님
-        if (!overlapsDiff(c)) continue;                      // 지금 움직이는 것만
-        candidates.push(toBlob(c));
-      }
-
-      // 5) 가장 뚜렷한 이동 물체 고르기
-      let blob = null;
-      if (candidates.length) {
-        if (auto.track && auto.track.frames.length >= 2) {
-          // 예상 위치에 가장 가까운 후보 (잔상·다른 물체 회피)
-          const tf = auto.track.frames;
-          const a = tf[tf.length - 2], b2 = tf[tf.length - 1];
-          const pred = b2.cx + (b2.cx - a.cx);
-          let best = null, bestD = Infinity;
-          for (const r of candidates) {
-            const d = Math.abs(r.cx - pred);
-            if (d < bestD) { bestD = d; best = r; }
-          }
-          blob = (best && bestD <= BW * AUTO.MAX_JUMP_RATIO) ? best : pickBlob(candidates);
-        } else {
-          blob = pickBlob(candidates);
-        }
-      }
-
-      // 6) 트랙 갱신
-      if (!blob) {
-        auto.lastBlob = null;
-        if (auto.track) {
-          auto.lost++;
-          if (auto.lost >= AUTO.LOST_LIMIT) finalizeTrack(auto.track);
-        }
-        if (!auto.track) setAutoStatus("live", "대상이 지나가면 자동으로 잡힙니다");
-        return;
-      }
-
-      auto.lastBlob = blob;
-
-      // 화면 가장자리에 걸친 덩어리는 일부만 보이는 상태 — 세로 화면에서는 차가 거의 매 프레임
-      // 가장자리에 걸치므로, 이 프레임도 트랙에 넣습니다(border·clip 표시만 남김).
-      // 잘린 폭·밀린 중심은 finalizeTrack 에서 추정 폭·보이는 끝으로 보정합니다.
-      const atBorder = blob.minX <= 2 || blob.maxX >= BW - 3;
-
-      if (!auto.track) {
-        auto.track = { frames: [frameOf(blob, now, atBorder)] };
-        auto.lost = 0;
-        auto.wBad = 0;
-        setAutoStatus("lock", "🎯 락온 · 추적 시작");
-        return;
-      }
-
-      const frames = auto.track.frames;
-      const last = frames[frames.length - 1];
-      const dx = blob.cx - last.cx;
-
-      if (Math.abs(dx) > BW * AUTO.MAX_JUMP_RATIO) {
-        // 너무 멀리 튐 — 다른 물체로 보고 트랙 교체
-        finalizeTrack(auto.track);
-        auto.track = { frames: [frameOf(blob, now, atBorder)] };
-        auto.lost = 0;
-        auto.wBad = 0;
-        return;
-      }
-
-      // 방향이 뒤집히면 기존 트랙을 닫고 새로 시작
-      if (frames.length >= 2) {
-        const prevDx = last.cx - frames[frames.length - 2].cx;
-        if (prevDx * dx < 0 && Math.abs(dx) > 2) {
-          finalizeTrack(auto.track);
-          auto.track = { frames: [frameOf(blob, now, atBorder)] };
-          auto.lost = 0;
-          auto.wBad = 0;
-          return;
-        }
-        // 멈춘 물체 — 최근 6프레임 횡이동이 거의 없으면 트랙 종료
-        if (frames.length >= 8) {
-          const back = frames[frames.length - 6];
-          if (back && Math.abs(blob.cx - back.cx) < 3) {
-            finalizeTrack(auto.track);
-            return;
-          }
-        }
-      }
-
-      // 폭이 갑자기 몇 배로 튀는 프레임은 일부만 잡힌 조각(아웃라이어) → 트랙에서 제외
-      // (가장자리에 걸친 프레임은 폭이 잘려 있어 비교가 무의미하므로 건너뜁니다)
-      const wRatio = blob.w / Math.max(1, last.w);
-      if (!atBorder && !last.border && (wRatio > AUTO.W_JUMP_RATIO || wRatio < 1 / AUTO.W_JUMP_RATIO)) {
-        auto.wBad++;
-        auto.lost++;
-        if (auto.wBad >= AUTO.W_JUMP_LOST || auto.lost >= AUTO.LOST_LIMIT) {
-          const heldBefore = auto.holdUntil;
-          finalizeTrack(auto.track);
-          if (auto.holdUntil <= heldBefore) {
-            auto.holdUntil = performance.now() + 1200;
-            setStatus("arm", "인식 불안정(크기 튐) · 다시 잡는 중");
-          }
-        } else {
-          setAutoStatus("arm", "인식 불안정 · 다시 잡는 중");
-        }
-        return;
-      }
-      auto.wBad = 0;
-
-      frames.push(frameOf(blob, now, atBorder));
-      auto.lost = 0;
-      setAutoStatus("lock", "🎯 추적 중 · " + frames.length + "프레임");
-
-      if (frames.length >= AUTO.LENGTH_CAP) finalizeTrack(auto.track);
-    }
-
-
-    // ══════════════ 그리기 ══════════════
-    function drawAutoOverlay() {
-      const sx = canvas.width / BW;
-      const sy = canvas.height / BH;
-      const tr = auto.track;
-
-      // 마지막 프레임이 없어도(가려짐·잠깐 놓침) 트랙이 있으면 마지막 추적 위치에 박스를 그립니다.
-      // 세로 화면에서 "락온" 문구만 뜨고 박스가 안 보이던 문제 방지.
-      let b = auto.lastBlob;
-      if (!b && tr && tr.frames.length) {
+      // 보조 트랙 — 얇은 박스
+      for (const tr of tracks) {
+        if (tr === ai.primary) continue;
         const f = tr.frames[tr.frames.length - 1];
-        b = { minX: f.minX, maxX: f.maxX, minY: f.cy - f.h / 2, maxY: f.cy + f.h / 2, w: f.w, h: f.h };
+        const b = boxToCanvas(f);
+        ctx.save();
+        ctx.strokeStyle = "rgba(34,197,94,0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.restore();
+
+        ctx.save();
+        ctx.font = "bold 11px -apple-system, sans-serif";
+        ctx.fillStyle = "rgba(34,197,94,0.85)";
+        ctx.fillText(tr.label + " " + Math.round(f.conf * 100) + "%", Math.max(2, b.x), Math.max(12, b.y - 4));
+        ctx.restore();
       }
 
-      if (!b) return;
-
-      const x = b.minX * sx, y = b.minY * sy;
-      const w = Math.max(2, b.w * sx), h = Math.max(2, b.h * sy);
+      const tr = ai.primary;
+      if (!tr) return;
+      const f = tr.frames[tr.frames.length - 1];
+      const b = boxToCanvas(f);
+      const obj = OBJECT_MAP[tr.objKey] || currentObject();
 
       // 궤적 점선
-      if (tr && tr.frames.length >= 2) {
+      if (tr.frames.length >= 2) {
         ctx.save();
         ctx.setLineDash([9, 8]);
         ctx.lineWidth = 2.5;
         ctx.strokeStyle = "rgba(34,197,94,0.85)";
         ctx.beginPath();
-        tr.frames.forEach((f, i) => {
-          const px = f.cx * sx, py = f.cy * sy;
+        tr.frames.forEach((fr, i) => {
+          const px = fr.cx * canvas.width, py = fr.cy * canvas.height;
           if (i === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         });
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = "rgba(34,197,94,0.9)";
-        tr.frames.forEach((f, i) => {
-          if (i % Math.max(1, Math.floor(tr.frames.length / 10)) !== 0) return;
+        const step = Math.max(1, Math.floor(tr.frames.length / 10));
+        tr.frames.forEach((fr, i) => {
+          if (i % step !== 0) return;
           ctx.beginPath();
-          ctx.arc(f.cx * sx, f.cy * sy, 2.5, 0, Math.PI * 2);
+          ctx.arc(fr.cx * canvas.width, fr.cy * canvas.height, 2.5, 0, Math.PI * 2);
           ctx.fill();
         });
         ctx.restore();
       }
 
       // 타겟팅 박스
-      const pad = Math.max(4, Math.min(16, w * 0.12));
+      const pad = Math.max(4, Math.min(16, b.w * 0.12));
       ctx.save();
       ctx.strokeStyle = "#22c55e";
       ctx.lineWidth = 3;
       ctx.shadowColor = "rgba(34,197,94,0.85)";
       ctx.shadowBlur = 10;
-      ctx.strokeRect(x - pad, y - pad, w + pad * 2, h + pad * 2);
-
-      // 모서리 강조
-      const cx1 = x - pad, cy1 = y - pad, cx2 = x + w + pad, cy2 = y + h + pad;
-      const tick = Math.max(8, Math.min(22, w * 0.3));
+      ctx.strokeRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2);
+      const cx1 = b.x - pad, cy1 = b.y - pad, cx2 = b.x + b.w + pad, cy2 = b.y + b.h + pad;
+      const tick = Math.max(8, Math.min(22, b.w * 0.3));
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(cx1, cy1 + tick); ctx.lineTo(cx1, cy1); ctx.lineTo(cx1 + tick, cy1);
@@ -1685,13 +1745,15 @@
       ctx.stroke();
       ctx.restore();
 
-      // 라벨
-      const label = tr ? ("LOCK  " + tr.frames.length + "F") : "TARGET";
+      // 라벨 — car 89% · 추정 42 km/h
+      const est = estimateFromFrames(tr.frames, obj);
+      const label = tr.label + " " + Math.round(f.conf * 100) + "%" +
+        (est && isFinite(est.kmh) ? " · 추정 " + Math.round(est.kmh) + " km/h" : "");
       ctx.save();
       ctx.font = "bold 14px -apple-system, sans-serif";
       const tw = ctx.measureText(label).width;
-      const lx = Math.min(canvas.width - tw - 16, Math.max(4, x - pad));
-      const ly = Math.max(20, y - pad - 8);
+      const lx = Math.min(canvas.width - tw - 16, Math.max(4, b.x - pad));
+      const ly = Math.max(20, b.y - pad - 8);
       ctx.fillStyle = "rgba(34,197,94,0.92)";
       ctx.fillRect(lx, ly - 15, tw + 12, 20);
       ctx.fillStyle = "#04220f";
@@ -1729,24 +1791,25 @@
       showError("");
       sim = null;
       simTailUntil = 0;
-      resetAutoState();
+      resetTracks();
       triggerState = null;
       prevGray = null;
       const now = performance.now();
 
-      if (method === "auto") {
+      if (method === "ai") {
         const o = currentObject();
         const drawnW = canvas.width * o.simW;
         const pxPerMeter = drawnW / o.len;
         sim = {
-          kind: "auto",
-          t0: now + 500,          // 0.5초 뒤에 등장 — 배경 모델이 자리잡을 시간
-          x0: -drawnW * 1.15,
+          kind: "ai",
+          t0: now + 400,
+          x0: -drawnW * 1.2,
           drawnW,
           pxPerSec: pxPerMeter * (o.simKmh / 3.6),
-          obj: o
+          obj: o,
+          nextFeed: now
         };
-        setStatus("live", "테스트 " + o.name + " 자동 추적 중");
+        setStatus("live", "테스트 " + o.name + " AI 추적 중");
       } else {
         const cfg = MODE_CFG[mode];
         sim = {
@@ -1765,35 +1828,67 @@
       return sim.x0 + sim.pxPerSec * ((now - sim.t0) / 1000);
     }
 
-    function drawSimAuto(now) {
+    // 테스트 도형의 화면 좌표 계산 (그리기와 AI 감지가 같은 값을 씁니다)
+    function simGeometry(o, x, W, H) {
+      if (o.road) {
+        const roadTop = H * 0.55;
+        const roadH = H * 0.32;
+        const bw = sim.drawnW;
+        const carH = bw * (o.kind === "suv" ? 0.46 : o.kind === "compact" ? 0.34 : 0.4);
+        const carY = roadTop + roadH * 0.5 - carH;
+        return { x, y: carY, w: bw, h: carH };
+      }
+      const bw = sim.drawnW;
+      const r = bw / 2;
+      const cy = H * 0.5;
+      return { x, y: cy - r, w: bw, h: bw };
+    }
+
+    // 테스트에서 만드는 '정답' 감지 — AI 모델이 없어도 같은 트래커·계산 경로를 탑니다
+    function feedSimDetection(now) {
+      if (!sim || sim.kind !== "ai" || now < sim.t0) return;
+      if (now < sim.nextFeed) return;
+      sim.nextFeed = now + 60;   // 실제 모델처럼 약 16fps로 감지
+
       const o = sim.obj;
       const W = canvas.width, H = canvas.height;
-      const x = simX(now);
-      const bw = sim.drawnW;
+      const g = simGeometry(o, simX(now), W, H);
+      const x0 = Math.max(0, g.x);
+      const x1 = Math.min(W, g.x + g.w);
+      if (x1 - x0 < g.w * 0.05) return;   // 화면 밖
+
+      const det = {
+        label: o.road ? "car" : "sports ball",
+        score: o.road ? 0.89 : 0.86,
+        x: x0 / W,
+        y: Math.max(0, g.y) / H,
+        w: (x1 - x0) / W,
+        h: Math.min(H - Math.max(0, g.y), g.h) / H
+      };
+      trackUpdate([det], now);
+    }
+
+    function drawSimAi(now) {
+      const o = sim.obj;
+      const W = canvas.width, H = canvas.height;
+      const g = simGeometry(o, simX(now), W, H);
       const gone = !!sim.goneAt;
 
       if (o.road) {
         drawRoadScene();
         if (gone) return;
-        const roadTop = H * 0.55;
-        const roadH = H * 0.32;
-        const carH = bw * (o.kind === "suv" ? 0.46 : o.kind === "compact" ? 0.34 : 0.4);
-        const carY = roadTop + roadH * 0.5 - carH;
-        // 차체
+        const x = g.x, bw = g.w, carH = g.h, carY = g.y;
         ctx.fillStyle = "#38bdf8";
         roundRect(x, carY + carH * 0.28, bw, carH * 0.72, Math.max(3, bw * 0.06));
         ctx.fill();
-        // 지붕
         ctx.fillStyle = "#0ea5e9";
         roundRect(x + bw * 0.22, carY, bw * 0.5, carH * 0.4, Math.max(3, bw * 0.08));
         ctx.fill();
-        // 창문
         ctx.fillStyle = "#e0f2fe";
         roundRect(x + bw * 0.28, carY + carH * 0.08, bw * 0.18, carH * 0.24, 2);
         ctx.fill();
         roundRect(x + bw * 0.5, carY + carH * 0.08, bw * 0.16, carH * 0.24, 2);
         ctx.fill();
-        // 바퀴
         ctx.fillStyle = "#0b1117";
         const wheelR = carH * 0.18;
         [x + bw * 0.2, x + bw * 0.8].forEach(wx => {
@@ -1804,8 +1899,7 @@
       } else {
         drawWallScene();
         if (gone) return;
-        const r = bw / 2;
-        const cy = H * 0.5;
+        const x = g.x, r = g.w / 2, cy = g.y + r;
         if (o.kind === "soccer") {
           ctx.beginPath(); ctx.arc(x + r, cy, r, 0, Math.PI * 2);
           ctx.fillStyle = "#f8fafc"; ctx.fill();
@@ -1837,8 +1931,7 @@
         }
       }
 
-      // 화면 밖으로 나가면 같은 배경만 계속 그려 트랙 종료를 유도합니다
-      if (!sim.goneAt && x > W + bw * 0.6) sim.goneAt = now;
+      if (!sim.goneAt && g.x > W + g.w * 0.6) sim.goneAt = now;
     }
 
     function drawRoadScene() {
@@ -1870,10 +1963,12 @@
       ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = "rgba(148,163,184,0.10)";
       ctx.lineWidth = 1;
-      for (let gx = 0; gx < W; gx += Math.round(W / 16)) {
+      const stepX = Math.max(1, Math.round(W / 16));
+      const stepY = Math.max(1, Math.round(H / 9));
+      for (let gx = 0; gx < W; gx += stepX) {
         ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
       }
-      for (let gy = 0; gy < H; gy += Math.round(H / 9)) {
+      for (let gy = 0; gy < H; gy += stepY) {
         ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
       }
     }
@@ -1943,28 +2038,30 @@
       if (running && video.readyState >= 2) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       } else if (sim) {
-        if (sim.kind === "auto") drawSimAuto(now);
+        if (sim.kind === "ai") drawSimAi(now);
         else drawSimLines(now);
-      } else if (!running) {
-        // 시뮬레이션 잔여 프레임 — 트랙 종료용 빈 화면
-        if (method === "auto") {
-          ctx.fillStyle = currentObject().road ? "#141b24" : "#151d27";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
+      } else if (!running && method === "ai") {
+        ctx.fillStyle = currentObject().road ? "#141b24" : "#151d27";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      if (method === "ai") {
+        if (sim && sim.kind === "ai") {
+          feedSimDetection(now);
+        } else if (running && ai.status === "ready" && !ai.busy &&
+                   now - ai.lastRun >= AI_CFG.INFER_INTERVAL_MS) {
+          runInference();
         }
-      }
-
-      // 그레이 변환
-      offCtx.drawImage(canvas, 0, 0, BW, BH);
-      const imgData = offCtx.getImageData(0, 0, BW, BH).data;
-      const gray = new Uint8Array(BW * BH);
-      for (let i = 0, j = 0; i < imgData.length; i += 4, j++) {
-        gray[j] = (imgData[i] * 77 + imgData[i + 1] * 150 + imgData[i + 2] * 29) >> 8;
-      }
-
-      if (method === "auto") {
-        processAuto(gray, now);
-        drawAutoOverlay();
+        drawAiOverlay();
       } else {
+        // 기준선 모드 — 그레이 변환 후 픽셀 차분
+        offCtx.drawImage(canvas, 0, 0, BW, BH);
+        const imgData = offCtx.getImageData(0, 0, BW, BH).data;
+        const gray = new Uint8Array(BW * BH);
+        for (let i = 0, j = 0; i < imgData.length; i += 4, j++) {
+          gray[j] = (imgData[i] * 77 + imgData[i + 1] * 150 + imgData[i + 2] * 29) >> 8;
+        }
+
         const ratioA = Number(lineASlider.value) / 100;
         const ratioB = Number(lineBSlider.value) / 100;
         const threshold = Number(sensSlider.value);
@@ -1987,7 +2084,8 @@
                   kmh: (dist / dt) * 3.6,
                   dir: (mode === "ball" ? "⚾ 공" : "🚗 차량") + " · B → A",
                   tag: "기준선",
-                  detail: `${dt.toFixed(2)}초 · ${formatM(dist)}`,
+                  grade: "",
+                  detail: dt.toFixed(2) + "초 · " + formatM(dist),
                   tStr: nowStr(),
                   method: "lines"
                 });
@@ -2010,7 +2108,8 @@
                   kmh: (dist / dt) * 3.6,
                   dir: (mode === "ball" ? "⚾ 공" : "🚗 차량") + " · A → B",
                   tag: "기준선",
-                  detail: `${dt.toFixed(2)}초 · ${formatM(dist)}`,
+                  grade: "",
+                  detail: dt.toFixed(2) + "초 · " + formatM(dist),
                   tStr: nowStr(),
                   method: "lines"
                 });
@@ -2032,22 +2131,18 @@
         drawLinesOverlay(hitA, hitB);
       }
 
-      // 시뮬레이션이 화면 밖으로 나간 뒤에는 같은 장면에서 몇 프레임 더 돌려 트랙을 닫습니다
+      // 시뮬레이션이 화면 밖으로 나간 뒤 마무리
       if (sim && sim.goneAt && now - sim.goneAt > 800) {
         sim = null;
         simTailUntil = now + 200;
       }
-
-      if (!sim && !running && now >= simTailUntil && auto.track) {
-        // 잔여 프레임이 끝나면 트랙 정리
-        finalizeTrack(auto.track);
-      }
       if (!sim && !running && now >= simTailUntil) {
-        if (method === "auto" && auto.lastResult && auto.lastResult.grade) {
-          const g = auto.lastResult.grade, v = auto.lastResult.kmh;
-          setStatus("live", "측정 완료 · " + g + "등급 " + v.toFixed(1) + " km/h");
-        } else {
-          setStatus("", "대기 중");
+        finalizeAllTracks();
+        if (method === "ai" && ai.lastResult && ai.lastResult.grade) {
+          setStatus("live", "측정 완료 · " + ai.lastResult.grade + "등급 " + ai.lastResult.kmh.toFixed(1) + " km/h");
+        } else if (!ai.holdUntil || performance.now() >= ai.holdUntil) {
+          if (running) idleStatus();
+          else setStatus("", "대기 중");
         }
       }
 
@@ -2123,11 +2218,17 @@
         running = true;
         sim = null;
         simTailUntil = 0;
-        resetAutoState();
+        resetTracks();
         triggerState = null;
         startBtn.disabled = true;
         stopBtn.disabled = false;
-        setStatus("live", method === "auto" ? "대상이 지나가면 자동으로 잡힙니다" : "감지 중");
+        if (method === "ai") {
+          setStatus("live", ai.status === "ready"
+            ? "AI 감지 중 · 대상을 비추면 자동으로 잡습니다"
+            : "AI 모델 준비 중 · 잠시 기다려 주세요");
+        } else {
+          setStatus("live", "감지 중");
+        }
         if (!rafId) rafId = requestAnimationFrame(processFrame);
         requestWakeLock();
         setTimeout(fitCanvasToVideo, 600);
@@ -2153,7 +2254,7 @@
       startBtn.disabled = false;
       stopBtn.disabled = true;
       triggerState = null;
-      if (auto.track) finalizeTrack(auto.track);
+      finalizeAllTracks();
       setStatus("", "대기 중");
     }
 
@@ -2186,19 +2287,29 @@
 
     // 검증용 상태 노출
     window.speedgunDebug = () => ({
+      version: "v4",
       method,
       mode,
       objectKey,
       objectLen: currentObject().len,
       running,
       simActive: !!sim,
-      autoTrack: auto.track ? auto.track.frames.length : 0,
-      autoResult: auto.lastResult,
-      shake: auto.shake,
-      distance: Number(distanceInput.value),
-      autoDistance: autoDistChk.checked,
-      camD: Number(camDistInput.value),
+      simKind: sim ? sim.kind : null,
+      ai: {
+        status: ai.status,
+        backend: ai.backend,
+        error: ai.error,
+        inferFps: Math.round(ai.inferFps * 10) / 10,
+        detCount: ai.detCount,
+        tfLoaded: typeof tf !== "undefined",
+        cocoLoaded: typeof cocoSsd !== "undefined"
+      },
+      tracks: ai.tracks.filter(t => !t.done).length,
+      primaryFrames: ai.primary ? ai.primary.frames.length : 0,
+      primaryLabel: ai.primary ? ai.primary.label : "",
+      lastResult: ai.lastResult,
       logs: logs.slice(0, 6),
+      distance: Number(distanceInput.value),
       metrics: lastMetrics
     });
 
@@ -2208,20 +2319,22 @@
     renderMethod();
     applyDistance(10);
 
-    // 자동 추적 모드는 처음부터 빈 화면에 안내를 그립니다
     (function bootScreen() {
       ctx.fillStyle = "#0b0f14";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = "#2b3a4d";
       ctx.font = "bold 26px -apple-system, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("🎯 자동 추적 — 거리 입력 없이 측정", canvas.width / 2, canvas.height / 2 - 10);
+      ctx.fillText("🤖 AI 자동 추적 v4 — 거리 입력 없이 측정", canvas.width / 2, canvas.height / 2 - 10);
       ctx.font = "16px -apple-system, sans-serif";
       ctx.fillStyle = "#40546b";
       ctx.fillText("대상(승용차 · 야구공 등)을 고르고 카메라를 켜세요", canvas.width / 2, canvas.height / 2 + 26);
-      ctx.fillText("「테스트 통과 실행」으로 먼저 확인할 수 있습니다", canvas.width / 2, canvas.height / 2 + 52);
+      ctx.fillText("「테스트 차량 통과」로 AI 모델 없이도 먼저 확인할 수 있습니다", canvas.width / 2, canvas.height / 2 + 52);
       ctx.textAlign = "left";
     })();
+
+    // 모델은 화면이 뜬 뒤 백그라운드로 불러옵니다
+    setTimeout(initAI, 120);
   </script>
 </body>
 </html>
