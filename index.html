@@ -1189,8 +1189,11 @@
     function fitAiCanvas() {
       const vw = video.videoWidth || canvas.width;
       const vh = video.videoHeight || canvas.height;
-      const w = Math.min(AI_CFG.MAX_INPUT_W, vw || AI_CFG.MAX_INPUT_W);
-      const h = Math.max(2, Math.round(w * (vh / Math.max(1, vw))));
+      if (!vw || !vh) return;
+      // 긴 변을 640px로 맞춥니다 (세로 영상 720×1280 → 360×640) — 추론 속도 유지
+      const scale = Math.min(1, AI_CFG.MAX_INPUT_W / Math.max(vw, vh));
+      const w = Math.max(2, Math.round(vw * scale));
+      const h = Math.max(2, Math.round(vh * scale));
       if (aiCanvas.width !== w || aiCanvas.height !== h) {
         aiCanvas.width = w;
         aiCanvas.height = h;
