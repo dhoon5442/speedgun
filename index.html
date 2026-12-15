@@ -203,7 +203,11 @@
     .status-pill span:last-child {
       overflow: hidden;
       text-overflow: ellipsis;
-      white-space: nowrap;
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      line-height: 1.3;
     }
     .dot {
       width: 8px;
@@ -618,8 +622,9 @@
       </div>
 
       <div class="field">
-        <label for="sensSlider"><span>움직임 감지 민감도</span><strong id="sensLabel">보통 (22)</strong></label>
-        <input type="range" id="sensSlider" min="8" max="60" value="22" />
+        <label for="sensSlider"><span>움직임 감지 민감도</span><strong id="sensLabel">민감 (18)</strong></label>
+        <input type="range" id="sensSlider" min="8" max="60" value="18" />
+        <div class="hint-line">회색·어두운 차체가 잘 안 잡히면 <b>14~18</b>(민감)로 두세요. 기본값 18.</div>
       </div>
 
       <div class="field">
@@ -764,14 +769,15 @@
 
     // 자동 추적 상태
     const AUTO = {
-      SHAKE_RATIO: 0.18,   // 화면 18% 이상이 한꺼번에 변하면 흔들림으로 판단 (살짝 흔들려도 즉시 감지)
+      SHAKE_RATIO: 0.38,   // 화면 38% 이상이 한꺼번에 변해야 흔들림으로 판단 (큰 차가 지나가도 트랙을 날리지 않게)
       MIN_AREA: 6,         // 블롭 최소 픽셀 수
-      MIN_FRAMES: 7,       // 트랙 최소 프레임 수 (일반 대상)
-      MIN_FRAMES_SMALL: 5, // 아주 빠른 소형 물체(공)는 짧게 지나가므로 5프레임
+      MIN_FRAMES: 4,       // 트랙 최소 프레임 수 (일반 대상 — 짧게 지나가도 잡히게)
+      MIN_FRAMES_SMALL: 4, // 아주 빠른 소형 물체(공)도 같은 기준 4프레임
       SMALL_LEN: 0.5,      // 이 길이(m) 미만이면 소형 물체(공)로 봄
-      MIN_DX_RATIO: 0.22,  // 트랙 최소 횡이동(버퍼 폭 대비) — 약 70px, 화면을 스치는 노이즈 차단
+      MIN_DX_RATIO: 0.14,  // 트랙 최소 횡이동(버퍼 폭 대비) — 약 45px, 화면을 스치는 노이즈만 차단
       MAX_JUMP_RATIO: 0.45,// 프레임 간 최대 이동(버퍼 폭 대비) — 넘으면 새 트랙
-      MAX_CV: 0.45,        // 폭 변동(CV) 45% 초과 트랙은 기록하지 않고 폐기
+      MAX_CV: 0.65,        // 폭 변동(CV) 65% 초과 트랙만 폐기 (사선 접근으로 크기가 변하는 건 통과)
+      W_P80: 0.80,         // 기준 폭 = 폭 배열의 80백분위수 (가장자리에서 잘린 좁은 폭 무시)
       W_JUMP_RATIO: 2.2,   // 프레임 폭이 이전 대비 이 배수 이상/이하로 튀면 아웃라이어
       W_JUMP_LOST: 3,      // 아웃라이어 프레임이 연속 이만큼이면 트랙 폐기
       DILATE_R: 2,         // 끊어진 차체 조각을 잇는 팽창 반경(버퍼 px ≈ 화면 6px)
@@ -779,7 +785,7 @@
       MAX_KMH_ROAD: 250,   // 도로 대상(차) 비현실 속도 상한
       MAX_KMH_BALL: 200,   // 공 대상 비현실 속도 상한
       MAX_KMH: 400,        // 그 밖의 대상 절대 상한
-      ROAD_MAX_ASPECT: 1.2,// 차량인데 높이가 폭보다 큰 박스 = 차체 일부만 잡힌 것(폭 축소 → 속도 뻥튀기)
+      ROAD_MAX_ASPECT: 1.8,// 차량인데 높이가 폭의 1.8배를 넘는 박스 = 차체 일부만 잡힌 것(폭 축소 → 속도 뻥튀기)
       WARMUP_FRAMES: 10,   // 배경 모델이 자리잡기까지의 프레임 수
       LOST_LIMIT: 5,       // 이 프레임 동안 안 보이면 트랙 종료
       LENGTH_CAP: 90       // 트랙 최대 프레임
@@ -827,6 +833,13 @@
       setStatus(st, text);
     }
 
+    // 게이트에 걸려 기록되지 않았을 때 — 이유를 2초간 상태바에 고정해 보여 줍니다
+    function rejectStatus(text) {
+      auto.lastGrade = "";
+      auto.holdUntil = performance.now() + 2000;
+      setStatus("arm", text);
+    }
+
     function idleStatus() {
       if (running) setStatus("live", "감지 중");
       else setStatus("", "대기 중");
@@ -850,6 +863,16 @@
       if (!a.length) return 0;
       const m = a.length >> 1;
       return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+    }
+
+    // 백분위수 — 세로 화면에서 가장자리에 걸쳐 잘린 좁은 폭을 빼고
+    // 차가 화면 안쪽에 있을 때의 "진짜 전체 폭"에 가깝게 잡기 위해 씁니다.
+    function percentile(arr, p) {
+      const a = arr.slice().sort((x, y) => x - y);
+      if (!a.length) return 0;
+      const idx = (a.length - 1) * p;
+      const lo = Math.floor(idx), hi = Math.ceil(idx);
+      return lo === hi ? a[lo] : a[lo] + (a[hi] - a[lo]) * (idx - lo);
     }
 
     function cvOf(arr) {
@@ -1031,7 +1054,7 @@
     });
     sensSlider.addEventListener("input", () => {
       const v = Number(sensSlider.value);
-      const tag = v < 16 ? "민감" : v > 32 ? "둔감" : "보통";
+      const tag = v <= 20 ? "민감" : v >= 32 ? "둔감" : "보통";
       sensLabel.textContent = `${tag} (${v})`;
     });
 
@@ -1213,8 +1236,8 @@
     //    속도가 5~7배 뻥튀기되므로, 팽창(dilation)으로 근접 조각을 한 덩어리로 묶고
     //    폭·중심은 팽창 전 원래 마스크의 외곽으로 계산합니다.
     // 4) 한 방향으로 일관되게 움직이면 트랙 누적 → 초록 박스 + 점선 궤적
-    // 5) 트랙 종료 시 폭 중앙값으로 실제 이동거리·속도·신뢰도 등급 산출
-    //    (폭 변동 45% 초과 · 프레임 부족 · 이동 부족 트랙은 엉터리로 보고 기록하지 않음)
+    // 5) 트랙 종료 시 기준 폭(p80)으로 실제 이동거리·속도·신뢰도 등급 산출
+    //    (폭 변동 65% 초과 · 프레임 부족 · 이동 부족 트랙은 엉터리로 보고 기록하지 않음)
     // 팽창(dilation) — 차체·유리·바퀴 등 배경과 색이 비슷해 끊긴 조각을 이어 붙입니다.
     // 가로·세로 분리 패스라 반경이 작을 때(1~3px) 비용이 가볍습니다.
     function dilateMask(src, dst, r) {
@@ -1314,14 +1337,30 @@
       const obj = currentObject();
       auto.lastBlob = null;
       if (!frames || frames.length < 2) { auto.track = null; auto.wBad = 0; return; }
-      const first = frames[0];
-      const last = frames[frames.length - 1];
-      const dxPx = Math.abs(last.cx - first.cx);
-      const wArr = frames.map(f => f.w);
-      const hArr = frames.map(f => f.h);
-      const mw = median(wArr);
-      const mh = median(hArr);
-      const cv = cvOf(wArr);
+
+      // ── 세로 화면 가장자리 보정 ────────────────────────────────────
+      // 아이폰 세로 화면에서는 차가 거의 매 프레임 좌우 가장자리에 걸칩니다.
+      // 걸친 프레임의 폭은 잘려서 작고 중심도 안쪽으로 밀려 있어서, 그대로 쓰면
+      // 트랙을 걸러 버리거나 속도가 엉뚜하게 나옵니다. 그래서
+      //   · 기준 폭(mw)은 '화면 안쪽에 온전히 들어온 프레임'의 80백분위수.
+      //     그런 프레임이 3개 미만(차가 화면 폭을 거의 다 체움)이면 '가장 크게 보인 폭'.
+      //     (걸린 프레임의 폭은 위치가 정하는 값이라 전체 폭 추정에 쓸 수 없습니다)
+      //   · 걸린 프레임의 이동 위치는 보이는 한쪽 끝 + 추정 폭/2 로 진짜 중심을 복원
+      //   · 폭 변동(cv)은 온전히 들어온 프레임으로만. 그런 프레임이 3개 미만이면
+      //     잴 수 없으므로 이 게이트를 건너뜁니다(종횡비·속도 게이트는 그대로).
+      const inner = frames.filter(f => !f.border);
+      const span = inner.length >= 3 ? inner : frames;   // 이동거리·시간을 잴 구간
+      const cvOK = inner.length >= 3;
+      const mw = cvOK
+        ? percentile(inner.map(f => f.w), AUTO.W_P80)
+        : Math.max.apply(null, frames.map(f => f.w));
+      const cxOf = f => f.clipL ? (f.maxX - mw / 2) : f.clipR ? (f.minX + mw / 2) : f.cx;
+
+      const first = span[0];
+      const last = span[span.length - 1];
+      const dxPx = Math.abs(cxOf(last) - cxOf(first));
+      const mh = median(frames.map(f => f.h));
+      const cv = cvOK ? cvOf(inner.map(f => f.w)) : 0;
       const dt = (last.t - first.t) / 1000;
       auto.track = null;
       auto.lost = 0;
@@ -1329,33 +1368,36 @@
 
       const dirTxt = last.cx > first.cx ? "좌 → 우" : "우 → 좌";
       auto.lastResult = {
-        frames: frames.length, dxPx, medianW: mw, cv, dt, dir: dirTxt, obj: obj.name
+        frames: frames.length, dxPx, medianW: mw, cv, dt, dir: dirTxt, obj: obj.name,
+        inner: inner.length, cvMeasured: cvOK
       };
 
-      // 판정 최소 조건 — 프레임 수(일반 7 · 소형 공 5)와 횡이동(화면 폭 22% ≈ 70px)
+      // 판정 최소 조건 — 프레임 수(차·공 공통 4)와 횡이동(화면 폭 14% ≈ 45px)
       const minFrames = obj.len < AUTO.SMALL_LEN ? AUTO.MIN_FRAMES_SMALL : AUTO.MIN_FRAMES;
       const minDx = BW * AUTO.MIN_DX_RATIO;
-      if (frames.length < minFrames || dxPx < minDx) {
-        auto.lastResult.reason = "track too short";
+      if (frames.length < minFrames) {
+        auto.lastResult.reason = "too few frames " + frames.length;
+        rejectStatus("프레임 부족 · 기록 안 함 (" + frames.length + "프레임)");
         return; // 판정 최소 조건 미달 — 기록하지 않음
+      }
+      if (dxPx < minDx) {
+        auto.lastResult.reason = "moved too little " + dxPx.toFixed(0) + "px";
+        rejectStatus("이동 짧음 · 기록 안 함 (" + dxPx.toFixed(0) + "px)");
+        return; // 횡이동 부족 — 기록하지 않음
       }
       if (dt <= 0 || mw <= 0) return;
 
       // 폭이 들쭉날쭉한 불안정 트랙(가짜 물체·끊긴 조각)은 기록하지 않고 폐기합니다
-      if (cv > AUTO.MAX_CV) {
+      if (cvOK && cv > AUTO.MAX_CV) {
         auto.lastResult.reason = "unstable width cv " + cv.toFixed(2);
-        auto.lastGrade = "";
-        auto.holdUntil = performance.now() + 2500;
-        setStatus("arm", "인식 불안정(폭 변동 큼) · 카메라를 고정해 주세요");
+        rejectStatus("크기 변동 큼 · 기록 안 함 (" + (cv * 100).toFixed(0) + "%)");
         return;
       }
 
       // 차인데 박스가 세로로 길면 차체 일부(창·모서리)만 잡힌 것 — 폭이 작아 속도가 몇 배로 뛴다
       if (obj.road && mh > mw * AUTO.ROAD_MAX_ASPECT) {
         auto.lastResult.reason = "road aspect " + (mh / Math.max(1, mw)).toFixed(2);
-        auto.lastGrade = "";
-        auto.holdUntil = performance.now() + 2500;
-        setStatus("arm", "인식 불안정(차 일부만 잡힘) · 차 전체가 보이게 찍어 주세요");
+        rejectStatus("차 일부만 잡힘 · 차 전체가 보이게 찍어 주세요");
         return;
       }
 
@@ -1366,13 +1408,12 @@
         : (obj.len < AUTO.SMALL_LEN ? AUTO.MAX_KMH_BALL : AUTO.MAX_KMH);
       if (!isFinite(kmh) || kmh < 1 || kmh > maxKmh) {
         auto.lastResult.reason = "out of range " + kmh.toFixed(1);
-        auto.holdUntil = performance.now() + 2000;
-        setStatus("arm", "속도 범위 밖 " + kmh.toFixed(0) + " km/h · 기록 안 함");
+        rejectStatus("속도 범위 밖 " + kmh.toFixed(0) + " km/h · 기록 안 함");
         return;
       }
 
       let grade = "C";
-      if (frames.length >= 8 && cv <= 0.15) grade = "A";
+      if (cvOK && frames.length >= 8 && cv <= 0.15) grade = "A";
       else if (frames.length >= 5 && cv <= 0.30) grade = "B";
       auto.holdUntil = performance.now() + 2500;
       auto.lastGrade = grade;
@@ -1385,7 +1426,7 @@
         dir: obj.emoji + " " + obj.name + " · " + dirTxt,
         tag: "자동 추적",
         grade,
-        detail: `추적 ${frames.length}프레임 · 폭 변동 ${(cv * 100).toFixed(0)}% · 이동 ${realM.toFixed(1)} m`,
+        detail: `추적 ${frames.length}프레임 · 폭 변동 ${cvOK ? (cv * 100).toFixed(0) + "%" : "--"} · 이동 ${realM.toFixed(1)} m`,
         tStr: nowStr(),
         method: "auto",
         obj: obj.name,
@@ -1394,6 +1435,16 @@
         medianW: mw
       });
       setStatus("live", "측정 완료 · " + grade + "등급 " + kmh.toFixed(1) + " km/h");
+    }
+
+    // 트랙 프레임 — 가장자리에서 잘렸는지(clipL/clipR)까지 남깁니다.
+    //  나중에 중심을 '보이는 끝 + 전체 폭/2'로 복원하는 데 씁니다.
+    function frameOf(blob, now, atBorder) {
+      return {
+          t: now, cx: blob.cx, cy: blob.cy, w: blob.w, h: blob.h,
+          minX: blob.minX, maxX: blob.maxX, border: atBorder,
+          clipL: blob.minX <= 2, clipR: blob.maxX >= BW - 3
+      };
     }
 
     function processAuto(gray, now) {
@@ -1423,8 +1474,8 @@
         bgGray.set(gray);
         bgFrames = 1;
         prevGray = gray.slice();
-        auto.holdUntil = performance.now() + 1500;
-        setStatus("arm", "카메라를 고정해 주세요");
+        auto.holdUntil = performance.now() + 2000;
+        setStatus("arm", "흔들림 감지 · 카메라를 고정해 주세요");
         return;
       }
       auto.shake = false;
@@ -1496,12 +1547,13 @@
 
       auto.lastBlob = blob;
 
-      // 화면 가장자리에 걸친 덩어리는 일부만 보이는 상태 → 폭이 잘리므로 트랙에 넣지 않습니다
+      // 화면 가장자리에 걸친 덩어리는 일부만 보이는 상태 — 세로 화면에서는 차가 거의 매 프레임
+      // 가장자리에 걸치므로, 이 프레임도 트랙에 넣습니다(border·clip 표시만 남김).
+      // 잘린 폭·밀린 중심은 finalizeTrack 에서 추정 폭·보이는 끝으로 보정합니다.
       const atBorder = blob.minX <= 2 || blob.maxX >= BW - 3;
 
       if (!auto.track) {
-        if (atBorder) return;   // 들어오는 중 — 완전히 들어오면 시작
-        auto.track = { frames: [{ t: now, cx: blob.cx, cy: blob.cy, w: blob.w, h: blob.h }] };
+        auto.track = { frames: [frameOf(blob, now, atBorder)] };
         auto.lost = 0;
         auto.wBad = 0;
         setAutoStatus("lock", "🎯 락온 · 추적 시작");
@@ -1512,16 +1564,10 @@
       const last = frames[frames.length - 1];
       const dx = blob.cx - last.cx;
 
-      // 나가는 중(가장자리 도달)이면 지금까지 쌓은 트랙으로 마감
-      if (atBorder && frames.length >= 2) {
-        finalizeTrack(auto.track);
-        return;
-      }
-
       if (Math.abs(dx) > BW * AUTO.MAX_JUMP_RATIO) {
         // 너무 멀리 튐 — 다른 물체로 보고 트랙 교체
         finalizeTrack(auto.track);
-        auto.track = { frames: [{ t: now, cx: blob.cx, cy: blob.cy, w: blob.w, h: blob.h }] };
+        auto.track = { frames: [frameOf(blob, now, atBorder)] };
         auto.lost = 0;
         auto.wBad = 0;
         return;
@@ -1532,7 +1578,7 @@
         const prevDx = last.cx - frames[frames.length - 2].cx;
         if (prevDx * dx < 0 && Math.abs(dx) > 2) {
           finalizeTrack(auto.track);
-          auto.track = { frames: [{ t: now, cx: blob.cx, cy: blob.cy, w: blob.w, h: blob.h }] };
+          auto.track = { frames: [frameOf(blob, now, atBorder)] };
           auto.lost = 0;
           auto.wBad = 0;
           return;
@@ -1548,8 +1594,9 @@
       }
 
       // 폭이 갑자기 몇 배로 튀는 프레임은 일부만 잡힌 조각(아웃라이어) → 트랙에서 제외
+      // (가장자리에 걸친 프레임은 폭이 잘려 있어 비교가 무의미하므로 건너뜁니다)
       const wRatio = blob.w / Math.max(1, last.w);
-      if (wRatio > AUTO.W_JUMP_RATIO || wRatio < 1 / AUTO.W_JUMP_RATIO) {
+      if (!atBorder && !last.border && (wRatio > AUTO.W_JUMP_RATIO || wRatio < 1 / AUTO.W_JUMP_RATIO)) {
         auto.wBad++;
         auto.lost++;
         if (auto.wBad >= AUTO.W_JUMP_LOST || auto.lost >= AUTO.LOST_LIMIT) {
@@ -1566,7 +1613,7 @@
       }
       auto.wBad = 0;
 
-      frames.push({ t: now, cx: blob.cx, cy: blob.cy, w: blob.w, h: blob.h });
+      frames.push(frameOf(blob, now, atBorder));
       auto.lost = 0;
       setAutoStatus("lock", "🎯 추적 중 · " + frames.length + "프레임");
 
@@ -1579,7 +1626,14 @@
       const sx = canvas.width / BW;
       const sy = canvas.height / BH;
       const tr = auto.track;
-      const b = auto.lastBlob;
+
+      // 마지막 프레임이 없어도(가려짐·잠깐 놓침) 트랙이 있으면 마지막 추적 위치에 박스를 그립니다.
+      // 세로 화면에서 "락온" 문구만 뜨고 박스가 안 보이던 문제 방지.
+      let b = auto.lastBlob;
+      if (!b && tr && tr.frames.length) {
+        const f = tr.frames[tr.frames.length - 1];
+        b = { minX: f.minX, maxX: f.maxX, minY: f.cy - f.h / 2, maxY: f.cy + f.h / 2, w: f.w, h: f.h };
+      }
 
       if (!b) return;
 
