@@ -2028,7 +2028,11 @@
     function processFrame() {
       const now = performance.now();
       const alive = running || !!sim || now < simTailUntil;
-      if (!alive) { rafId = null; return; }
+      if (!alive) {
+        finalizeAllTracks();   // 루프가 멈출 때 남은 트랙을 반드시 기록 처리
+        rafId = null;
+        return;
+      }
       try {
         runFrame(now);
       } catch (err) {
@@ -2144,6 +2148,7 @@
       if (sim && sim.goneAt && now - sim.goneAt > 800) {
         sim = null;
         simTailUntil = now + 200;
+        finalizeAllTracks();
       }
       if (!sim && !running && now >= simTailUntil) {
         finalizeAllTracks();
