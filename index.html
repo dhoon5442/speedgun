@@ -22,6 +22,7 @@
       --warn: #f59e0b;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    *[hidden] { display: none !important; }
     html { -webkit-text-size-adjust: 100%; }
     body {
       margin: 0;
@@ -74,6 +75,37 @@
       color: #bae6fd;
       font-size: clamp(11px, 3.1vw, 12.5px);
       line-height: 1.4;
+    }
+
+    /* ── 측정 대상 전환 토글 ── */
+    .mode-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #10161e;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 5px;
+      margin-bottom: 12px;
+    }
+    .mode-btn {
+      min-height: 44px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 8px;
+      font-size: clamp(13px, 3.5vw, 14px);
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      touch-action: manipulation;
+    }
+    .mode-btn:hover { background: #1b2532; color: var(--text); }
+    .mode-btn.active {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      color: #ffffff;
+      box-shadow: 0 1px 6px rgba(2, 132, 199, 0.45);
     }
 
     .stage-wrap {
@@ -193,7 +225,7 @@
 
     .field { margin-bottom: 14px; }
     .field:last-child { margin-bottom: 0; }
-    .field label {
+    .field > label {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
@@ -203,7 +235,7 @@
       margin-bottom: 6px;
       line-height: 1.35;
     }
-    .field label strong { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .field > label strong { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
     input[type="number"], input[type="range"], select {
       width: 100%;
       font-family: inherit;
@@ -216,6 +248,11 @@
       padding: 9px 10px;
       font-size: 15px;
       min-height: 42px;
+    }
+    input[type="number"][readonly] {
+      background: #0b1117;
+      color: #bae6fd;
+      border-style: dashed;
     }
     input[type="range"] {
       -webkit-appearance: none;
@@ -252,6 +289,63 @@
       background: var(--accent);
       border: 2px solid #0b1117;
     }
+
+    /* ── 거리 프리셋 ── */
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .preset-btn {
+      min-height: 34px;
+      padding: 0 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-radius: 999px;
+      background: #10161e;
+      color: var(--muted);
+    }
+    .preset-btn:hover:not(:disabled) { background: #1b2532; color: var(--text); }
+    .preset-btn.active {
+      background: #0e7490;
+      border-color: #22d3ee;
+      color: #e0f2fe;
+    }
+
+    /* ── 자동 계산 스위치 ── */
+    .field label.switch-row {
+      display: flex;
+      justify-content: flex-start;
+      align-items: flex-start;
+      gap: 9px;
+      margin: 10px 0 0;
+      color: var(--text);
+      font-size: clamp(12px, 3.3vw, 13px);
+      cursor: pointer;
+      line-height: 1.35;
+    }
+    .field label.switch-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 1px 0 0;
+      accent-color: #0ea5e9;
+      flex: 0 0 auto;
+    }
+    .auto-box {
+      margin-top: 10px;
+      padding: 10px;
+      border: 1px dashed #35506b;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.06);
+    }
+    .auto-box .hint {
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: #9fc4dd;
+      line-height: 1.45;
+    }
+    .auto-box .hint b { color: #e0f2fe; font-variant-numeric: tabular-nums; }
 
     .log-list {
       max-height: 250px;
@@ -334,6 +428,7 @@
     @media (max-width: 360px) {
       .controls button { font-size: 12px; }
       .speed-hud { min-width: 84px; }
+      .mode-btn { font-size: 12.5px; }
     }
     /* 가로로 눕혔을 때(휴대폰 랜드스케이프) */
     @media (max-height: 430px) and (orientation: landscape) {
@@ -349,9 +444,15 @@
       <h1>📷 웹캠 스피드건</h1>
       <p class="sub">
         파란선(A)과 빨간선(B) 사이의 <strong>실제 거리(m)</strong>를 입력한 뒤 카메라를 켜세요.
-        움직이는 차량이 두 선을 차례로 통과하면 통과 시간으로 시속(km/h)을 자동 계산합니다.
-        <span class="tip">💡 휴대폰은 거치대 등에 고정하고 차를 측면에서 비추면 정확도가 높습니다.</span>
+        움직이는 차량이나 공이 두 선을 차례로 통과하면 통과 시간으로 시속(km/h)을 자동 계산합니다.
+        <span class="tip" id="carTip">💡 휴대폰은 거치대 등에 고정하고 차를 측면에서 비추면 정확도가 높습니다.</span>
+        <span class="tip" id="ballTip" hidden>💡 공이 작아서 단색 벽이나 하늘처럼 배경 움직임이 없는 곳에서 거치대에 고정해 찍어야 정확해요.</span>
       </p>
+
+      <div class="mode-toggle" role="group" aria-label="측정 대상 선택">
+        <button class="mode-btn active" id="modeCarBtn" type="button" aria-pressed="true">🚗 자동차</button>
+        <button class="mode-btn" id="modeBallBtn" type="button" aria-pressed="false">⚾ 던지는 공</button>
+      </div>
 
       <div class="stage-wrap" id="stageWrap">
         <video id="video" playsinline muted autoplay webkit-playsinline></video>
@@ -385,7 +486,20 @@
 
       <div class="field">
         <label for="distanceInput"><span>A선 ↔ B선 실제 거리 (m)</span><strong id="distLabel">10 m</strong></label>
-        <input type="number" id="distanceInput" value="10" min="1" max="500" step="0.5" inputmode="decimal" />
+        <input type="number" id="distanceInput" value="10" min="0.5" max="500" step="0.5" inputmode="decimal" />
+        <div class="presets" id="presets"></div>
+
+        <label class="switch-row" for="autoDistChk">
+          <input type="checkbox" id="autoDistChk" />
+          <span>📷 카메라에서 경로까지 거리(m)로 자동 계산</span>
+        </label>
+        <div class="auto-box" id="autoDistBox" hidden>
+          <label for="camDistInput" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;color:var(--muted);margin-bottom:6px;">
+            <span>카메라 ↔ 공 경로 수직 거리 D (m)</span>
+          </label>
+          <input type="number" id="camDistInput" value="5" min="0.1" max="60" step="0.1" inputmode="decimal" />
+          <div class="hint" id="autoDistHint">약 68° 표준 화각 기준 추정치</div>
+        </div>
       </div>
 
       <div class="field">
@@ -436,7 +550,59 @@
     const logList = document.getElementById("logList");
     const maxSpeedLabel = document.getElementById("maxSpeedLabel");
     const errBox = document.getElementById("errBox");
+    const modeCarBtn = document.getElementById("modeCarBtn");
+    const modeBallBtn = document.getElementById("modeBallBtn");
+    const carTip = document.getElementById("carTip");
+    const ballTip = document.getElementById("ballTip");
+    const presetsEl = document.getElementById("presets");
+    const autoDistChk = document.getElementById("autoDistChk");
+    const autoDistBox = document.getElementById("autoDistBox");
+    const camDistInput = document.getElementById("camDistInput");
+    const autoDistHint = document.getElementById("autoDistHint");
 
+    // 스마트폰 후면 카메라 수평 화각 약 68° (반각 34°) 기준 추정 계수
+    // 화면 가로 폭 ≈ 2 * D * tan(34°) ≈ 1.3491 * D
+    const FOV_FACTOR = 2 * Math.tan((34 * Math.PI) / 180);
+    const SIM_FRAMES = 68;
+
+    // 모드별 감지 파라미터
+    const MODE_CFG = {
+      car: {
+        name: "자동차",
+        stripRatio: 0.12,     // 세로 띠 전체 픽셀 중 변화 비율
+        localRatio: 0,        // 자동차 모드는 국소 집중도 조건 없음
+        cooldownMs: 450,
+        minDt: 0.05,
+        presets: [
+          { v: 10, label: "10 m" },
+          { v: 20, label: "20 m" },
+          { v: 30, label: "30 m" },
+          { v: 50, label: "50 m" },
+          { v: 100, label: "100 m" }
+        ],
+        defaultDist: 10,
+        simText: "테스트 차량 주행 중",
+        simLabel: "테스트 차량 통과"
+      },
+      ball: {
+        name: "던지는 공",
+        stripRatio: 0.012,    // 작은 공도 잡도록 띠 전체 대비 1.2%만 변해도 후보
+        localRatio: 0.12,     // 좁은 구간(10행)에 변화가 몰려 있어야 확정
+        cooldownMs: 250,
+        minDt: 0.03,
+        presets: [
+          { v: 5, label: "5 m (근거리)" },
+          { v: 10, label: "10 m (캐치볼)" },
+          { v: 15, label: "15 m" },
+          { v: 18.44, label: "18.44 m (야구 마운드)" }
+        ],
+        defaultDist: 18.44,
+        simText: "테스트 공 투구 중",
+        simLabel: "테스트 공 투구"
+      }
+    };
+
+    let mode = "car";
     let stream = null;
     let rafId = null;
     let running = false;
@@ -456,14 +622,15 @@
     let lastTriggerA = 0;
     let lastTriggerB = 0;
     let logs = [];
+    let lastMetrics = { A: null, B: null };
 
     function showError(msg) {
       errBox.textContent = msg;
       errBox.style.display = msg ? "block" : "none";
     }
 
-    function setStatus(mode, text) {
-      statusDot.className = "dot" + (mode ? " " + mode : "");
+    function setStatus(st, text) {
+      statusDot.className = "dot" + (st ? " " + st : "");
       statusText.textContent = text;
     }
 
@@ -472,26 +639,123 @@
       else setStatus("", "대기 중");
     }
 
+    function formatM(v) {
+      const n = Number(v) || 0;
+      return (Math.round(n * 100) / 100) + " m";
+    }
+
+    function applyDistance(v) {
+      const n = Math.max(0.5, Number(v) || 0.5);
+      distanceInput.value = (Math.round(n * 100) / 100);
+      distLabel.textContent = formatM(n);
+      updatePresetActive();
+    }
+
+    function updatePresetActive() {
+      const cur = Number(distanceInput.value);
+      presetsEl.querySelectorAll("button").forEach(b => {
+        b.classList.toggle("active", Math.abs(Number(b.dataset.dist) - cur) < 0.02);
+      });
+    }
+
+    function renderPresets() {
+      const cfg = MODE_CFG[mode];
+      presetsEl.innerHTML = "";
+      cfg.presets.forEach(p => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "preset-btn";
+        b.dataset.dist = String(p.v);
+        b.textContent = p.label;
+        b.disabled = autoDistChk.checked;
+        b.addEventListener("click", () => {
+          if (autoDistChk.checked) return;
+          applyDistance(p.v);
+        });
+        presetsEl.appendChild(b);
+      });
+      updatePresetActive();
+    }
+
+    // 카메라 거리 D → A↔B 실제 거리 자동 계산
+    function syncAutoDistance() {
+      if (!autoDistChk.checked) return;
+      const D = Math.max(0.1, Number(camDistInput.value) || 0.1);
+      const ratioA = Number(lineASlider.value) / 100;
+      const ratioB = Number(lineBSlider.value) / 100;
+      const span = Math.abs(ratioB - ratioA);
+      const width = FOV_FACTOR * D;
+      const dist = span * width;
+      distanceInput.value = dist.toFixed(2);
+      distLabel.textContent = formatM(dist);
+      autoDistHint.innerHTML =
+        "약 68° 표준 화각 기준 추정치<br>화면 가로 폭 ≈ <b>" + width.toFixed(2) + " m</b> (D " + formatM(D) + ")" +
+        " · A↔B 화면 비율 <b>" + (span * 100).toFixed(0) + "%</b> → <b>" + dist.toFixed(2) + " m</b>";
+      updatePresetActive();
+    }
+
+    function renderMode() {
+      const cfg = MODE_CFG[mode];
+      const isCar = mode === "car";
+      modeCarBtn.classList.toggle("active", isCar);
+      modeCarBtn.setAttribute("aria-pressed", String(isCar));
+      modeBallBtn.classList.toggle("active", !isCar);
+      modeBallBtn.setAttribute("aria-pressed", String(!isCar));
+      carTip.hidden = !isCar;
+      ballTip.hidden = isCar;
+      simBtn.textContent = cfg.simLabel;
+      renderPresets();
+    }
+
+    function setMode(next) {
+      if (!MODE_CFG[next] || next === mode) return;
+      mode = next;
+      triggerState = null;
+      prevGray = null;
+      renderMode();
+      if (autoDistChk.checked) syncAutoDistance();
+      else applyDistance(MODE_CFG[mode].defaultDist);
+      if (running) idleStatus();
+      else if (!simActive) setStatus("", "대기 중");
+    }
+
+    modeCarBtn.addEventListener("click", () => setMode("car"));
+    modeBallBtn.addEventListener("click", () => setMode("ball"));
+
     distanceInput.addEventListener("input", () => {
-      distLabel.textContent = (distanceInput.value || 0) + " m";
+      distLabel.textContent = formatM(distanceInput.value);
+      updatePresetActive();
     });
     lineASlider.addEventListener("input", () => {
       if (Number(lineASlider.value) >= Number(lineBSlider.value) - 5) {
         lineASlider.value = Math.max(Number(lineASlider.min), Number(lineBSlider.value) - 5);
       }
       lineALabel.textContent = lineASlider.value + "%";
+      syncAutoDistance();
     });
     lineBSlider.addEventListener("input", () => {
       if (Number(lineBSlider.value) <= Number(lineASlider.value) + 5) {
         lineBSlider.value = Math.min(Number(lineBSlider.max), Number(lineASlider.value) + 5);
       }
       lineBLabel.textContent = lineBSlider.value + "%";
+      syncAutoDistance();
     });
     sensSlider.addEventListener("input", () => {
       const v = Number(sensSlider.value);
       const tag = v < 16 ? "민감" : v > 32 ? "둔감" : "보통";
       sensLabel.textContent = `${tag} (${v})`;
     });
+
+    autoDistChk.addEventListener("change", () => {
+      const on = autoDistChk.checked;
+      autoDistBox.hidden = !on;
+      distanceInput.readOnly = on;
+      distanceInput.step = on ? "0.01" : "0.5";
+      presetsEl.querySelectorAll("button").forEach(b => { b.disabled = on; });
+      if (on) syncAutoDistance();
+      else applyDistance(distanceInput.value);
+    });
+    camDistInput.addEventListener("input", syncAutoDistance);
 
     // 감지 계산용 축소 버퍼는 화면 비율을 따라갑니다 (세로 영상도 왜곡 없이)
     function setupBuffers() {
@@ -539,10 +803,10 @@
       } catch (e) {}
     }
 
-    function addLog(kmh, dir, dtSec) {
+    function addLog(kmh, dir, dtSec, dist) {
       const now = new Date();
       const tStr = now.toTimeString().slice(0, 8);
-      logs.unshift({ kmh, dir, dtSec, tStr });
+      logs.unshift({ kmh, dir, dtSec, dist, tStr, mode });
       if (logs.length > 30) logs.pop();
 
       speedVal.textContent = kmh.toFixed(1);
@@ -553,13 +817,16 @@
         <div class="log-item">
           <div>
             <div><strong>${l.dir}</strong> · ${l.dtSec.toFixed(2)}초</div>
-            <div class="meta">${l.tStr}</div>
+            <div class="meta">${l.tStr} · ${formatM(l.dist)}</div>
           </div>
           <div class="kmh">${l.kmh.toFixed(1)} km/h</div>
         </div>
       `).join("");
     }
 
+    // 세로 띠 안의 변화량을 두 가지로 측정합니다.
+    //  changedRatio: 띠 전체 픽셀 중 변화 픽셀 비율 (큰 물체용 — 자동차)
+    //  localRatio  : 10행 구간으로 잘라 봤을 때 가장 진한 구간의 변화 비율 (작은 물체용 — 공)
     function analyzeZone(gray, xCenterRatio, threshold) {
       const cx = Math.round(BW * xCenterRatio);
       const halfW = 4;
@@ -567,22 +834,52 @@
       const xEnd = Math.min(BW - 1, cx + halfW);
       const yStart = Math.round(BH * 0.15);
       const yEnd = Math.round(BH * 0.85);
+      const stripW = xEnd - xStart + 1;
+      const rows = Math.max(1, yEnd - yStart);
 
+      const rowChanged = new Array(rows);
       let changed = 0;
-      let total = 0;
       for (let y = yStart; y < yEnd; y++) {
         const row = y * BW;
+        let c = 0;
         for (let x = xStart; x <= xEnd; x++) {
           const idx = row + x;
-          if (Math.abs(gray[idx] - prevGray[idx]) > threshold) changed++;
-          total++;
+          if (Math.abs(gray[idx] - prevGray[idx]) > threshold) c++;
         }
+        rowChanged[y - yStart] = c;
+        changed += c;
       }
-      return (changed / Math.max(1, total)) > 0.12;
+
+      const total = rows * stripW;
+      const changedRatio = changed / Math.max(1, total);
+
+      const win = Math.min(10, rows);
+      let localRatio = 0;
+      if (changed > 0) {
+        let sum = 0;
+        for (let i = 0; i < win; i++) sum += rowChanged[i];
+        let best = sum;
+        for (let i = win; i < rows; i++) {
+          sum += rowChanged[i] - rowChanged[i - win];
+          if (sum > best) best = sum;
+        }
+        localRatio = best / Math.max(1, win * stripW);
+      }
+
+      return { changedRatio, localRatio, changed, total };
+    }
+
+    function isHit(m, cfg) {
+      if (!m) return false;
+      if (m.changedRatio < cfg.stripRatio) return false;
+      if (cfg.localRatio > 0 && m.localRatio < cfg.localRatio) return false;
+      return true;
     }
 
     function processFrame() {
       if (!running && !simActive) { rafId = null; return; }
+
+      const cfg = MODE_CFG[mode];
 
       ctx.fillStyle = "#0b0f14";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -590,31 +887,56 @@
       if (running && video.readyState >= 2) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       } else if (simActive) {
-        // 테스트 배경 도로 + 이동 차량
-        const roadTop = canvas.height * 0.41;
-        const roadH = canvas.height * 0.3;
-        ctx.fillStyle = "#1c2430";
-        ctx.fillRect(0, roadTop, canvas.width, roadH);
-        ctx.strokeStyle = "#eab308";
-        ctx.setLineDash([28, 22]);
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(0, roadTop + roadH / 2);
-        ctx.lineTo(canvas.width, roadTop + roadH / 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        if (mode === "ball") {
+          // 공 모드 테스트: 배경 움직임이 없는 단색 벽 + 작은 공
+          ctx.fillStyle = "#141b24";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          simX += canvas.width / SIM_FRAMES;
+          const r = Math.max(7, canvas.width * 0.02);
+          const cy = canvas.height * 0.5;
+          ctx.beginPath();
+          ctx.arc(simX, cy, r, 0, Math.PI * 2);
+          ctx.fillStyle = "#f8fafc";
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(simX - r * 0.32, cy - r * 0.32, r * 0.55, Math.PI * 0.9, Math.PI * 1.9);
+          ctx.strokeStyle = "#ef4444";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          if (simX - r > canvas.width) {
+            simActive = false;
+            if (!running) setStatus("", "대기 중");
+          }
+        } else {
+          // 자동차 모드 테스트: 도로 + 이동 차량
+          const roadTop = canvas.height * 0.41;
+          const roadH = canvas.height * 0.3;
+          ctx.fillStyle = "#1c2430";
+          ctx.fillRect(0, roadTop, canvas.width, roadH);
+          ctx.strokeStyle = "#eab308";
+          ctx.setLineDash([28, 22]);
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(0, roadTop + roadH / 2);
+          ctx.lineTo(canvas.width, roadTop + roadH / 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
 
-        simX += canvas.width / 68;
-        const carW = canvas.width * 0.1;
-        const carH = roadH * 0.62;
-        const carY = roadTop + roadH * 0.22;
-        ctx.fillStyle = "#38bdf8";
-        ctx.fillRect(simX, carY, carW, carH);
-        ctx.fillStyle = "#e0f2fe";
-        ctx.fillRect(simX + carW * 0.6, carY + carH * 0.15, carW * 0.25, carH * 0.62);
-        if (simX > canvas.width + carW) {
-          simActive = false;
-          if (!running) setStatus("", "대기 중");
+          simX += canvas.width / SIM_FRAMES;
+          const carW = canvas.width * 0.1;
+          const carH = roadH * 0.62;
+          const carY = roadTop + roadH * 0.22;
+          ctx.fillStyle = "#38bdf8";
+          ctx.fillRect(simX, carY, carW, carH);
+          ctx.fillStyle = "#e0f2fe";
+          ctx.fillRect(simX + carW * 0.6, carY + carH * 0.15, carW * 0.25, carH * 0.62);
+          if (simX > canvas.width + carW) {
+            simActive = false;
+            if (!running) setStatus("", "대기 중");
+          }
         }
       }
 
@@ -633,16 +955,19 @@
 
       let hitA = false, hitB = false;
       if (prevGray && prevGray.length === gray.length) {
-        hitA = analyzeZone(gray, ratioA, threshold);
-        hitB = analyzeZone(gray, ratioB, threshold);
+        const mA = analyzeZone(gray, ratioA, threshold);
+        const mB = analyzeZone(gray, ratioB, threshold);
+        lastMetrics = { A: mA, B: mB };
+        hitA = isHit(mA, cfg);
+        hitB = isHit(mB, cfg);
 
-        if (hitA && now - lastTriggerA > 450) {
+        if (hitA && now - lastTriggerA > cfg.cooldownMs) {
           lastTriggerA = now;
           if (triggerState && triggerState.side === "B") {
             const dt = (now - triggerState.time) / 1000;
-            if (dt >= 0.05 && dt <= 10) {
-              const dist = Number(distanceInput.value) || 10;
-              addLog((dist / dt) * 3.6, "B → A", dt);
+            if (dt >= cfg.minDt && dt <= 10) {
+              const dist = Number(distanceInput.value) || MODE_CFG[mode].defaultDist;
+              addLog((dist / dt) * 3.6, "B → A", dt, dist);
             }
             triggerState = null;
             idleStatus();
@@ -652,13 +977,13 @@
           }
         }
 
-        if (hitB && now - lastTriggerB > 450) {
+        if (hitB && now - lastTriggerB > cfg.cooldownMs) {
           lastTriggerB = now;
           if (triggerState && triggerState.side === "A") {
             const dt = (now - triggerState.time) / 1000;
-            if (dt >= 0.05 && dt <= 10) {
-              const dist = Number(distanceInput.value) || 10;
-              addLog((dist / dt) * 3.6, "A → B", dt);
+            if (dt >= cfg.minDt && dt <= 10) {
+              const dist = Number(distanceInput.value) || MODE_CFG[mode].defaultDist;
+              addLog((dist / dt) * 3.6, "A → B", dt, dist);
             }
             triggerState = null;
             idleStatus();
@@ -815,12 +1140,13 @@
         showError("테스트는 카메라를 끈 상태에서 실행해 주세요. (정지 후 눌러 주세요)");
         return;
       }
+      if (simActive) { simActive = false; }
       showError("");
       simX = -canvas.width * 0.1;
       simActive = true;
       prevGray = null;
       triggerState = null;
-      setStatus("live", "테스트 차량 주행 중");
+      setStatus("live", MODE_CFG[mode].simText);
       if (!rafId) rafId = requestAnimationFrame(processFrame);
     });
 
@@ -839,8 +1165,22 @@
       if (document.visibilityState === "visible" && running) requestWakeLock();
     });
 
+    // 검증용 상태 노출 (측정 로직 확인용)
+    window.speedgunDebug = () => ({
+      mode,
+      running,
+      simActive,
+      distance: Number(distanceInput.value),
+      autoDistance: autoDistChk.checked,
+      camD: Number(camDistInput.value),
+      logs: logs.slice(0, 5),
+      metrics: lastMetrics
+    });
+
     setupBuffers();
     loadCameras("");
+    renderMode();
+    applyDistance(10);
   </script>
 </body>
 </html>
