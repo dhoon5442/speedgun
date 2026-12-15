@@ -696,9 +696,9 @@
       { key: "car",      emoji: "🚗", name: "승용차",   len: 4.6,   simW: 0.16,  simKmh: 72, road: true,  kind: "car",     group: "car" },
       { key: "suv",      emoji: "🚙", name: "SUV/RV",   len: 4.8,   simW: 0.17,  simKmh: 68, road: true,  kind: "suv",     group: "car" },
       { key: "compact",  emoji: "🚕", name: "경차",     len: 3.6,   simW: 0.125, simKmh: 70, road: true,  kind: "compact", group: "car" },
-      { key: "baseball", emoji: "⚾", name: "야구공",   len: 0.073, simW: 0.019, simKmh: 66, road: false, kind: "baseball", group: "ball" },
-      { key: "tennis",   emoji: "🎾", name: "테니스공", len: 0.067, simW: 0.018, simKmh: 62, road: false, kind: "tennis",  group: "ball" },
-      { key: "soccer",   emoji: "⚽", name: "축구공",   len: 0.22,  simW: 0.03,  simKmh: 58, road: false, kind: "soccer",  group: "ball" }
+      { key: "baseball", emoji: "⚾", name: "야구공",   len: 0.073, simW: 0.008,  simKmh: 66, road: false, kind: "baseball", group: "ball" },
+      { key: "tennis",   emoji: "🎾", name: "테니스공", len: 0.067, simW: 0.0075, simKmh: 62, road: false, kind: "tennis",  group: "ball" },
+      { key: "soccer",   emoji: "⚽", name: "축구공",   len: 0.22,  simW: 0.024, simKmh: 58, road: false, kind: "soccer",  group: "ball" }
     ];
     const OBJECT_MAP = {};
     OBJECT_PRESETS.forEach(o => { OBJECT_MAP[o.key] = o; });
@@ -753,8 +753,9 @@
       BALL_CLASSES: ["sports ball"],
       EDGE_MARGIN: 0.08,        // 좌우 8% 이내에 닿은 박스 = 잘린 프레임
       MATCH_IOU: 0.12,          // 같은 트랙으로 볼 최소 IoU
-      MATCH_DIST: 0.16,         // 또는 중심 거리(화면 폭 대비)
-      MAX_JUMP: 0.45,           // 프레임 간 중심 이동 상한(화면 폭 대비)
+      MATCH_DIST: 0.22,         // 또는 직전 중심 거리(화면 폭 대비)
+      MATCH_PRED: 0.20,         // 또는 예상 위치(등속 예측)와의 거리
+      MAX_JUMP: 0.45,           // 예상 위치에서 이보다 벗어나면 다른 물체
       MIN_FRAMES: 4,            // 속도 확정 최소 추적 프레임
       MIN_INNER: 2,             // 속도 확정에 필요한 '중앙 완전 프레임' 수
       LOST_LIMIT: 5,            // 놓친 프레임 허용치
@@ -1364,13 +1365,24 @@
       return tr;
     }
 
+    // 등속 예측 — 빠른 물체는 프레임 간 이동이 커서 직전 위치만으로는 놓칩니다
+    function predictCenter(tr) {
+      const fr = tr.frames;
+      const n = fr.length;
+      const b = fr[n - 1];
+      if (n < 2) return { cx: b.cx, cy: b.cy };
+      const a = fr[n - 2];
+      return { cx: b.cx + (b.cx - a.cx), cy: b.cy + (b.cy - a.cy) };
+    }
+
     function trackPush(tr, det, t) {
       const f = makeFrame(det, t);
       const frames = tr.frames;
       const last = frames[frames.length - 1];
+      const pred = predictCenter(tr);
 
-      // 중심이 너무 멀리 튀면 같은 물체가 아님
-      const jump = Math.hypot(f.cx - last.cx, f.cy - last.cy);
+      // 예상 위치에서 너무 멀리 튀면 같은 물체가 아님
+      const jump = Math.hypot(f.cx - pred.cx, f.cy - pred.cy);
       if (jump > AI_CFG.MAX_JUMP) {
         finalizeTrack(tr, "jump");
         return null;
@@ -1420,8 +1432,11 @@
           const iou = iouOf(last, dets[i]);
           const dc = centerOf(dets[i]);
           const dist = Math.hypot(dc.cx - last.cx, dc.cy - last.cy);
-          if (iou >= AI_CFG.MATCH_IOU || dist <= AI_CFG.MATCH_DIST) {
-            pairs.push({ i, j, cost: (1 - iou) + dist * 1.2 });
+          const pred = predictCenter(tr);
+          const distPred = Math.hypot(dc.cx - pred.cx, dc.cy - pred.cy);
+          const predOk = tr.frames.length >= 2 && distPred <= AI_CFG.MATCH_PRED;
+          if (iou >= AI_CFG.MATCH_IOU || dist <= AI_CFG.MATCH_DIST || predOk) {
+            pairs.push({ i, j, cost: (1 - iou) + Math.min(dist, distPred) * 1.2 });
           }
         }
       }
