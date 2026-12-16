@@ -1063,6 +1063,7 @@
       renderObjectGrid();
       updateModeLabels();
       renderAiMeta();
+      if (typeof redrawIdle === "function") redrawIdle();
     }
 
     function updateModeLabels() {
@@ -1532,6 +1533,7 @@
       resetTracks();
       if (announce) setStatus("live", "📐 4점 원근 보정 켜짐 · " + homog.w.toFixed(2) + " × " + homog.h.toFixed(2) + " m");
       homogSyncUI();
+      redrawIdle();
       return true;
     }
 
@@ -1543,6 +1545,16 @@
       homog.err = "";
       resetTracks();
       homogSyncUI();
+      redrawIdle();
+    }
+
+    // 카메라·테스트가 돌지 않을 때도 보정 점이 보이게 한 번 다시 그린다
+    function redrawIdle() {
+      if (running || sim) return;
+      ctx.fillStyle = currentObject().road ? "#141b24" : "#151d27";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      drawAiOverlay();
+      drawHomogOverlay();
     }
 
     function homogAddPoint(nx, ny) {
@@ -1554,6 +1566,7 @@
         homogApply(true);
       } else {
         homogSyncUI();
+        redrawIdle();
       }
     }
 
@@ -1584,7 +1597,6 @@
     homogStartBtn.addEventListener("click", () => {
       if (homog.picking) { homog.picking = false; homogSyncUI(); return; }
       if (method !== "ai") setMethod("ai");
-      showError(running ? "" : "4점 원근 보정은 카메라를 켠 뒤 화면에서 찍는 것이 가장 정확합니다.");
       homog.picking = true;
       homog.pts = [];
       homog.H3 = null;
@@ -1592,6 +1604,7 @@
       homog.err = "";
       homogSyncUI();
       setStatus("arm", "📐 도로 바닥 네 꼭짓점을 찍어 주세요");
+      redrawIdle();
     });
     homogApplyBtn.addEventListener("click", () => homogApply(true));
     homogResetBtn.addEventListener("click", () => homogReset());
