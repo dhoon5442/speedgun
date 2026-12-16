@@ -927,6 +927,8 @@
       BG_MAX_DX: 12,         // 보정 상한(트래킹 px) — 과보정 방지
       BG_MAX_DY: 9,
       BG_MAX_ABS: 9,         // 최적 SAD가 이보다 나쁘면 보정하지 않음(0~255)
+      BG_MIN_GRAD: 22,       // (표본점) 이보다 경계가 강한 곳만 쓴다 — 평평한 하는 이동을 못 가린다
+      BG_MAX_PTS: 160,       // 표본점 상한
       BG_MIN_GAIN: 0.82,     // 제자리(0,0) 대비 이만큼 좋아야 신뢰
       SIZE_SMOOTH: 0.35,     // AI 앵커가 알려준 박스 크기 반영 비율
       POS_SMOOTH: 0.45       // AI 앵커 위치 보정 반영 비율
@@ -1030,17 +1032,31 @@
       if (y1 - y0 < 4 || x1 - x0 < 12) return { dx: 0, dy: 0, conf: 0, ok: false };
       const maxDx = Math.max(4, Math.round(W * 0.06));
       const maxDy = Math.max(3, Math.round(H * 0.06));
-      const pts = [];
-      for (let y = y0; y <= y1; y += 3) {
-        for (let x = x0; x <= x1; x += 4) pts.push(y * W + x);
+
+      // ① 경계가 강한 표본점만 — 평평한 하는에서는 어떤 이동이든 SAD가 비슷해 못 가린다
+      const cand = [];
+      for (let y = y0 + 1; y < y1; y += 2) {
+        for (let x = x0 + 1; x < x1; x += 2) {
+          const i = y * W + x;
+          const gx = prev[i + 1] - prev[i - 1];
+          const gy = prev[i + W] - prev[i - W];
+          if (Math.abs(gx) + Math.abs(gy) >= HYB.BG_MIN_GRAD) cand.push(i);
+        }
       }
-      if (pts.length < 30) return { dx: 0, dy: 0, conf: 0, ok: false };
+      if (cand.length < 24) return { dx: 0, dy: 0, conf: 0, ok: false };
+      let pts = cand;
+      if (cand.length > HYB.BG_MAX_PTS) {
+        const k = Math.ceil(cand.length / HYB.BG_MAX_PTS);
+        pts = [];
+        for (let i = 0; i < cand.length; i += k) pts.push(cand[i]);
+      }
+
       const score = function (dx, dy) {
         let sum = 0;
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
           const q = p - dx - dy * W;
-          if (q < 0 || q >= cur.length) return Infinity;
+          if (q <= 0 || q >= cur.length) return Infinity;
           const d = cur[p] - prev[q];
           sum += d < 0 ? -d : d;
         }
@@ -1052,14 +1068,14 @@
         for (let dx = -maxDx; dx <= maxDx; dx++) {
           const s = score(dx, dy);
           if (s < best) {
-            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) second = best;
+            if (Math.abs(dx - bdx) > 1 || Math.abs(dy - bdy) > 1) second = Math.min(second, best);
             best = s; bdx = dx; bdy = dy;
           } else if (s < second) second = s;
         }
       }
       if (!isFinite(best) || !isFinite(zero)) return { dx: 0, dy: 0, conf: 0, ok: false };
       const gain = zero > 0 ? 1 - best / zero : 0;
-      const sharp = isFinite(second) ? (second - best) / Math.max(1e-6, best) : 0;
+      const sharp = isFinite(second) ? (second - best) / Math.max(1e-6, best) : 1;
       const ok = best <= HYB.BG_MAX_ABS && gain >= HYB.BG_MIN_GAIN && sharp >= 0.05;
       if (!ok) return { dx: 0, dy: 0, conf: Math.max(0, gain), ok: false };
       return {
