@@ -7,8 +7,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>웹캠 스피드건 v5.1 · AI 자동 추적</title>
-  <meta name="app-version" content="5" />
+  <title>웹캠 스피드건 v6 · 하이브리드 30fps 추적</title>
+  <meta name="app-version" content="6" />
   <style>
     :root {
       --bg: #0f1419;
@@ -250,6 +250,26 @@
       margin-top: 4px;
       white-space: nowrap;
     }
+    /* ── v6: 추적/AI 실제 속도 표시(화면 하단 상태 줄) ── */
+    .perf-line {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      background: rgba(6, 12, 18, 0.66);
+      border: 1px solid rgba(34, 197, 94, 0.38);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: clamp(10px, 2.9vw, 11.5px);
+      font-weight: 700;
+      color: #86efac;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+      line-height: 1.3;
+      max-width: calc(100% - 130px);
+    }
+    .perf-line.warn { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); }
+    .perf-line.off { color: var(--muted); border-color: var(--border); }
+
     .status-pill {
       position: absolute;
       top: 10px;
@@ -533,10 +553,10 @@
 <body>
   <div class="container">
     <div class="card">
-      <h1>📷 웹캠 스피드건 <span class="ver">v5.1</span></h1>
+      <h1>📷 웹캠 스피드건 <span class="ver">v6</span></h1>
       <p class="sub" id="subText">
         <span id="subLead">브라우저 안에서 <strong>AI가 차·트럭·버스·공을 직접 인식</strong>해 따라가며 속도를 계산합니다. 거리 입력은 필요 없습니다.</span>
-        <span class="tip" id="autoTip">💡 휴대폰을 거치대에 고정하고, 대상이 화면을 <b>왼쪽→오른쪽(또는 반대)</b>으로 지나가게 찍어 주세요.<br>💡 여러 차가 지나가도 <b>#1 · #2</b>로 따로 추적해 각각 기록합니다. 주차/정지 차는 <b>정지 #n</b>으로만 표시되고 기록되지 않습니다.</span>
+        <span class="tip" id="autoTip">💡 대상이 화면을 <b>왼쪽→오른쪽(또는 반대)</b>으로 지나가게 찍어 주세요. 손으로 들고 찍어도 흔들림을 상쇄합니다.<br>💡 여러 차가 지나가도 <b>#1 · #2</b>로 따로 추적해 각각 기록합니다. 주차/정지 차는 <b>정지 #n</b>으로만 표시되고 기록되지 않습니다. 아주 먼 배경의 작은 차는 무시합니다.</span>
         <span class="tip" id="linesTip" hidden>💡 두 선 사이의 실제 거리(m)를 넣으면, 물체가 그 사이를 지나는 시간으로 속도를 계산합니다.</span>
       </p>
 
@@ -548,7 +568,7 @@
 
       <div class="mode-toggle method-toggle" role="group" aria-label="측정 방식 선택">
         <button class="mode-btn active" id="methodAiBtn" type="button" aria-pressed="true">
-          🤖 AI 자동 추적<small>v5.1 · 멀티 추적</small>
+          🤖 AI 자동 추적<small>v6 · 하이브리드 30fps</small>
         </button>
         <button class="mode-btn" id="methodLinesBtn" type="button" aria-pressed="false">
           📏 기준선 통과<small>A↔B</small>
@@ -571,6 +591,7 @@
           <div class="val"><span id="speedVal">--</span><span class="badge" id="hudBadge"></span></div>
           <div class="unit" id="hudUnit">km/h · AI 자동 추적</div>
         </div>
+        <div class="perf-line off" id="perfLine">추적 --.- fps · AI --.- fps</div>
       </div>
 
       <div class="controls">
@@ -685,6 +706,7 @@
     const speedVal = document.getElementById("speedVal");
     const hudBadge = document.getElementById("hudBadge");
     const hudUnit = document.getElementById("hudUnit");
+    const perfLine = document.getElementById("perfLine");
     const logList = document.getElementById("logList");
     const maxSpeedLabel = document.getElementById("maxSpeedLabel");
     const errBox = document.getElementById("errBox");
@@ -787,7 +809,8 @@
 
     // ══════════════ AI 추적 설정 ══════════════
     const AI_CFG = {
-      INFER_INTERVAL_MS: 55,    // 추론 최대 주기(약 18fps)
+      INFER_INTERVAL_MS: 55,    // (v6 이전) 추론 최대 주기 — 앵커 모드에서는 ANCHOR_INTERVAL_MS 사용
+      ANCHOR_INTERVAL_MS: 280,  // (v6) AI 앵커 주기 — 추론 사이 프레임은 템플릿 추적이 잇는다
       MAX_INPUT_W: 640,         // 모델에 넣는 최대 가로 픽셀
       SCORE_FLOOR: 0.25,        // 모델 단계 최소 점수 (이후 대상별 기준으로 재필터)
       CAR_CONF: 0.45,           // 차량 신뢰도 기준
@@ -812,15 +835,19 @@
       MAX_LIVE: 8,              // 동시 추적 트랙 수
       PARKED_FRAMES: 6,         // 이만큼 프레임 동안
       PARKED_MOTION: 0.006,     // 화면 폭의 0.6% 이상 안 움직이면 주차/정지
+      PARKED_MIN_MS: 240,       // (v6) 위 프레임들이 이 시간 이상을 덮어야 주차 판정 (30fps 오판 방지)
       PARKED_KEEP: 12,          // 주차 차 트랙은 이 프레임만 유지(계속 쌓지 않음)
       MIN_TRAVEL_W: 0.20,       // 총 이동이 차량 폭의 20% 미만 → 주차/정지로 폐기
       PARKED_KMH: 3,            // 유효 속도 중앙값이 3 km/h 미만 → 주차/정지로 폐기
+      MIN_TRACK_W: 0.12,        // (v6) 화면 폭 대비 이보다 작은 박스는 새 트랙을 만들지 않음 (원거리 배경 차)
+      MIN_TRACK_H: 0.08,        // (v6) 높이도 함께 작아야 무시 (공 프리셋은 예외)
       TRIM_RATIO: 0.25,         // 뒤에 붙은 정지 꼬리 프레임 정리 기준(중앙 속도의 25%)
       MIN_FRAMES: 4,            // 속도 확정 최소 추적 프레임
       MIN_INNER: 2,             // 속도 확정에 필요한 '중앙 완전 프레임' 수
       LOST_LIMIT: 5,            // 놓친 프레임 허용치
+      LOST_MS_TMPL: 380,        // (v6) 템플릿 추적 중이던 트랙은 이만큼 시간이 지나야 마감
       MAX_GAP_MS: 300,          // 프레임 사이 시간이 이보다 벌어지면 다른 측정으로 끊기
-      MAX_FRAMES: 90,           // 트랙 최대 프레임
+      MAX_FRAMES: 240,          // 트랙 최대 프레임 (v6: 30fps 추적 대비)
       MAX_CV: 0.50,             // 폭 변동(CV) 상한 — 넘으면 가짜 트랙
       ROAD_MAX_ASPECT: 2.0,     // 차인데 세로가 가로의 2배를 넘으면 차체 일부만 잡힌 것
       MAX_KMH_ROAD: 250,
@@ -868,6 +895,7 @@
       error: "",
       busy: false,
       lastRun: 0,
+      lastAnchor: 0,
       inferMs: 0,
       inferFps: 0,
       detCount: 0,
@@ -878,6 +906,304 @@
       holdUntil: 0,
       primary: null
     };
+
+    // ══════════════ v6: 하이브리드 추적 설정 ══════════════
+    //   AI(COCO-SSD)는 280ms 주기 앵커로만 돌리고, 그 사이 프레임은 작은 흑백 캔버스에서
+    //   ROI 템플릿(SAD) 매칭으로 따라가 20~30fps 추적을 만든다. 카메라 흘림은
+    //   화면 상단 먼 배경 띄의 전역 이동(±H)으로 추정해 빼 준다.
+    const HYB = {
+      TRACK_W: 192,          // 트래킹 캔퍼스 가로(px) — 작을수록 빠르고 둔하다
+      INSET: 0.16,           // 박스 안쪽만 패치로 (배경 테두리·그림자 제외)
+      MIN_PATCH: 8,          // 패치 최소 크기(px)
+      MIN_STD: 5,            // 패치 대비가 이보다 낮으면(하늘·아스팔트) 추적 안 함
+      SEARCH_MIN: 8,         // 탐색 반경 최소(px)
+      SEARCH_MAX: 34,        // 탐색 반경 최대 — 빠른 차도 놓치지 않게
+      SAD_MAX: 0.11,         // 정규화 SAD(0~1) 허용치
+      MAX_STEP: 0.22,        // 프레임당 허용 이동(화면 폭 대비)
+      MIN_FRAME_MS: 9,       // 이보다 짧은 간격으로는 프레임을 촉가하지 않는다
+      BG_Y0: 0.02,           // 전역 이동 추정 띄(먼 배경)
+      BG_Y1: 0.17,
+      BG_X0: 0.28,           // 좌상단 상태 표시줄은 빼고 본다
+      BG_MAX_DX: 12,         // 보정 상한(트래킹 px) — 과보정 방지
+      BG_MAX_DY: 9,
+      BG_MAX_ABS: 9,         // 최적 SAD가 이보다 나쁘면 보정하지 않음(0~255)
+      BG_MIN_GAIN: 0.82,     // 제자리(0,0) 대비 이만큼 좋아야 신뢰
+      SIZE_SMOOTH: 0.35,     // AI 앵커가 알려준 박스 크기 반영 비율
+      POS_SMOOTH: 0.45       // AI 앵커 위치 보정 반영 비율
+    };
+
+    const hybCanvas = document.createElement("canvas");
+    const hybCtx = hybCanvas.getContext("2d", { willReadFrequently: true });
+    const hyb = {
+      src: null,             // 검증용 대체 프레임 소스 (없으면 메인 캔버스)
+      enabled: true,
+      W: 0, H: 0,
+      prev: null,
+      bg: { dx: 0, dy: 0, conf: 0, ok: false },
+      bgCumX: 0, bgCumY: 0,  // 카메라 이동 누적(트래킹 px) — 기록에서 빼는 값
+      steps: 0, fps: 0,
+      lastStepAt: 0, lastHudAt: 0,
+      tmplFrames: 0, bgHits: 0, dupFrames: 0, gatedDets: 0
+    };
+
+    function resetHybrid() {
+      hyb.prev = null;
+      hyb.bg = { dx: 0, dy: 0, conf: 0, ok: false };
+      hyb.bgCumX = 0; hyb.bgCumY = 0;
+      hyb.steps = 0; hyb.fps = 0; hyb.lastStepAt = 0;
+      hyb.tmplFrames = 0; hyb.bgHits = 0; hyb.dupFrames = 0; hyb.gatedDets = 0;
+    }
+
+    // 소스를 작은 흐백 버퍼로 — 매 프레임 192×~108px만 다룬다
+    function hybGrab(src) {
+      const sw = src.videoWidth || src.width || 0;
+      const sh = src.videoHeight || src.height || 0;
+      if (!sw || !sh) return null;
+      const W = HYB.TRACK_W;
+      const H = Math.max(48, Math.round(W * sh / sw));
+      if (hybCanvas.width !== W || hybCanvas.height !== H) {
+        hybCanvas.width = W; hybCanvas.height = H;
+        hyb.prev = null;         // 크기가 바뀌면 이전 프레임은 버림
+      }
+      hybCtx.drawImage(src, 0, 0, W, H);
+      const img = hybCtx.getImageData(0, 0, W, H).data;
+      const g = new Uint8Array(W * H);
+      for (let i = 0, j = 0; i < img.length; i += 4, j++) {
+        g[j] = (img[i] * 77 + img[i + 1] * 150 + img[i + 2] * 29) >> 8;
+      }
+      hyb.W = W; hyb.H = H;
+      return g;
+    }
+
+    // 60fps 화면 갱신 사이에 같은 카메라 프레임이 두 번 들어오면 건너뜄다
+    function hybSameFrame(a, b) {
+      const step = 7;
+      let sum = 0, n = 0;
+      for (let i = 0; i < a.length; i += step) { sum += Math.abs(a[i] - b[i]); n++; }
+      return n > 0 && (sum / n) < 0.35;
+    }
+
+    function hybCrop(g, W, x, y, w, h) {
+      const out = new Uint8Array(w * h);
+      for (let r = 0; r < h; r++) {
+        const src = (y + r) * W + x;
+        const dst = r * w;
+        for (let c = 0; c < w; c++) out[dst + c] = g[src + c];
+      }
+      return out;
+    }
+
+    function hybStd(patch) {
+      let mean = 0;
+      for (let i = 0; i < patch.length; i++) mean += patch[i];
+      mean /= Math.max(1, patch.length);
+      let varr = 0;
+      for (let i = 0; i < patch.length; i++) {
+        const d = patch[i] - mean;
+        varr += d * d;
+      }
+      return Math.sqrt(varr / Math.max(1, patch.length));
+    }
+
+    // 패치를 현재 프레임의 (x,y) 에 놓았을 때의 평균 절대차 — stride 로 성기게 본다
+    function hybSadAt(cur, W, H, patch, pw, ph, x, y, stride) {
+      if (x < 0 || y < 0 || x + pw > W || y + ph > H) return Infinity;
+      let sum = 0, n = 0;
+      for (let r = 0; r < ph; r += stride) {
+        const rowC = (y + r) * W + x;
+        const rowP = r * pw;
+        for (let c = 0; c < pw; c += stride) {
+          const d = cur[rowC + c] - patch[rowP + c];
+          sum += d < 0 ? -d : d;
+          n++;
+        }
+      }
+      return n ? sum / n : Infinity;
+    }
+
+    // 카메라 흘림(전역 이동) 추정 — 화면 상단의 먼 배경(나무·건물) 띄로 찾는다
+    function hybGlobalShift(prev, cur, W, H) {
+      const y0 = Math.max(1, Math.round(H * HYB.BG_Y0));
+      const y1 = Math.min(H - 2, Math.round(H * HYB.BG_Y1));
+      const x0 = Math.max(1, Math.round(W * HYB.BG_X0));
+      const x1 = W - 2;
+      if (y1 - y0 < 4 || x1 - x0 < 12) return { dx: 0, dy: 0, conf: 0, ok: false };
+      const maxDx = Math.max(4, Math.round(W * 0.06));
+      const maxDy = Math.max(3, Math.round(H * 0.06));
+      const pts = [];
+      for (let y = y0; y <= y1; y += 3) {
+        for (let x = x0; x <= x1; x += 4) pts.push(y * W + x);
+      }
+      if (pts.length < 30) return { dx: 0, dy: 0, conf: 0, ok: false };
+      const score = function (dx, dy) {
+        let sum = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const q = p - dx - dy * W;
+          if (q < 0 || q >= cur.length) return Infinity;
+          const d = cur[p] - prev[q];
+          sum += d < 0 ? -d : d;
+        }
+        return sum / pts.length;
+      };
+      const zero = score(0, 0);
+      let best = Infinity, bdx = 0, bdy = 0, second = Infinity;
+      for (let dy = -maxDy; dy <= maxDy; dy++) {
+        for (let dx = -maxDx; dx <= maxDx; dx++) {
+          const s = score(dx, dy);
+          if (s < best) {
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) second = best;
+            best = s; bdx = dx; bdy = dy;
+          } else if (s < second) second = s;
+        }
+      }
+      if (!isFinite(best) || !isFinite(zero)) return { dx: 0, dy: 0, conf: 0, ok: false };
+      const gain = zero > 0 ? 1 - best / zero : 0;
+      const sharp = isFinite(second) ? (second - best) / Math.max(1e-6, best) : 0;
+      const ok = best <= HYB.BG_MAX_ABS && gain >= HYB.BG_MIN_GAIN && sharp >= 0.05;
+      if (!ok) return { dx: 0, dy: 0, conf: Math.max(0, gain), ok: false };
+      return {
+        dx: clamp(bdx, -HYB.BG_MAX_DX, HYB.BG_MAX_DX),
+        dy: clamp(bdy, -HYB.BG_MAX_DY, HYB.BG_MAX_DY),
+        conf: gain, ok: true
+      };
+    }
+
+    // 트랙 하나 — 직전 프레임의 차체 패치를 지금 프레임에서 SAD로 찾아 프레임을 촉가
+    function hybTrackStep(tr, prev, cur, W, H, t) {
+      const frames = tr.frames;
+      const n = frames.length;
+      if (!n) return false;
+      const last = frames[n - 1];
+      if (t - last.t < HYB.MIN_FRAME_MS) return false;
+
+      const pw = Math.round((last.w || 0) * W * (1 - 2 * HYB.INSET));
+      const ph = Math.round((last.h || 0) * H * (1 - 2 * HYB.INSET));
+      if (pw < HYB.MIN_PATCH || ph < HYB.MIN_PATCH) return false;
+      const px = Math.round(last.cx * W - pw / 2);
+      const py = Math.round(last.cy * H - ph / 2);
+      if (px < 0 || py < 0 || px + pw > W || py + ph > H) return false;   // 화면에 걸친 트랙은 AI에 맡김
+
+      const patch = hybCrop(prev, W, px, py, pw, ph);
+      if (hybStd(patch) < HYB.MIN_STD) return false;
+
+      // 직전 속도로 탐색 중심 예측 (카메라 흘림 포함 — 어차피 지금 프레임에서 찾는다)
+      let vx = 0, vy = 0;
+      if (n >= 2) {
+        const a = frames[n - 2];
+        vx = (last.cx - a.cx) * W;
+        vy = (last.cy - a.cy) * H;
+      }
+      const R = clamp(Math.round(HYB.SEARCH_MIN + Math.hypot(vx, vy) * 1.25), HYB.SEARCH_MIN, HYB.SEARCH_MAX);
+      const baseX = px + Math.round(vx), baseY = py + Math.round(vy);
+
+      let best = Infinity, bx = 0, by = 0;
+      for (let dy = -R; dy <= R; dy += 2) {
+        for (let dx = -R; dx <= R; dx += 2) {
+          const s = hybSadAt(cur, W, H, patch, pw, ph, baseX + dx, baseY + dy, 2);
+          if (s < best) { best = s; bx = dx; by = dy; }
+        }
+      }
+      for (let dy = by - 1; dy <= by + 1; dy++) {
+        for (let dx = bx - 1; dx <= bx + 1; dx++) {
+          const s = hybSadAt(cur, W, H, patch, pw, ph, baseX + dx, baseY + dy, 1);
+          if (s < best) { best = s; bx = dx; by = dy; }
+        }
+      }
+      if (!isFinite(best) || best / 255 > HYB.SAD_MAX) {
+        tr.tmplFail = (tr.tmplFail || 0) + 1;
+        return false;
+      }
+      tr.tmplFail = 0;
+
+      const nx = baseX + bx, ny = baseY + by;
+      const ncx = (nx + pw / 2) / W;
+      const ncy = (ny + ph / 2) / H;
+      if (Math.abs(ncx - last.cx) > HYB.MAX_STEP || Math.abs(ncy - last.cy) > HYB.MAX_STEP) return false;
+
+      hybPushFrame(tr, ncx, ncy, t, best / 255);
+      hyb.tmplFrames++;
+      return true;
+    }
+
+    // 템플릿 추적 프레임 촉가 — AI 앵커가 알려준 박스 크기(자)를 그대로 이어받는다
+    function hybPushFrame(tr, ncx, ncy, t, sad) {
+      const frames = tr.frames;
+      const last = frames[frames.length - 1];
+      const w = tr.rulerW || last.w;
+      const h = tr.rulerH || last.h;
+      const m = AI_CFG.EDGE_MARGIN;
+      const x = ncx - w / 2, y = ncy - h / 2;
+      const clipL = x <= m, clipR = x + w >= 1 - m;
+      frames.push({
+        t, x, y, w, h, cx: ncx, cy: ncy,
+        conf: last.conf, clipL, clipR, border: clipL || clipR,
+        src: "tmpl", sad: Math.round(sad * 1000) / 1000,
+        bgx: hyb.W ? hyb.bgCumX / hyb.W : 0,
+        bgy: hyb.H ? hyb.bgCumY / hyb.H : 0
+      });
+      tr.lastT = t;
+      tr.missed = 0;
+      tr.tmplActive = true;
+      tr.parked = isParked(tr);
+      if (tr.parked) {
+        while (frames.length > AI_CFG.PARKED_KEEP) frames.shift();
+      }
+      if (frames.length > AI_CFG.MAX_FRAMES) frames.shift();
+      if (frames.length >= AI_CFG.MAX_FRAMES) { finalizeTrack(tr, "cap"); return null; }
+      return frames[frames.length - 1];
+    }
+
+    // 매 프레임 호출 — ① 흑백 추출 ② 전역 이동 ③ 트랙별 템플릿 추적
+    function hybridStep(now) {
+      if (!hyb.enabled || method !== "ai") return;
+      const src = hyb.src || canvas;
+      if (!src || !src.width) return;
+      const g = hybGrab(src);
+      if (!g) return;
+      const W = hyb.W, H = hyb.H;
+
+      if (hyb.prev && hybSameFrame(hyb.prev, g)) {
+        hyb.dupFrames++;      // 같은 카메라 프레임이 두 번 — 새 정보 없음
+        return;
+      }
+
+      if (hyb.prev) {
+        const bg = hybGlobalShift(hyb.prev, g, W, H);
+        hyb.bg = bg;
+        if (bg.ok) {
+          hyb.bgCumX += bg.dx;
+          hyb.bgCumY += bg.dy;
+          hyb.bgHits++;
+        }
+        for (const tr of ai.tracks) {
+          if (tr.done || tr.parked) continue;
+          hybTrackStep(tr, hyb.prev, g, W, H, now);
+        }
+      }
+      hyb.prev = g;
+
+      if (hyb.lastStepAt) {
+        const inst = 1000 / Math.max(1, now - hyb.lastStepAt);
+        hyb.fps = hyb.fps ? hyb.fps * 0.85 + inst * 0.15 : inst;
+      }
+      hyb.lastStepAt = now;
+      hyb.steps++;
+      if (now - (hyb.lastHudAt || 0) > 400) {
+        hyb.lastHudAt = now;
+        renderPerfLine();
+      }
+    }
+
+    function renderPerfLine() {
+      if (!perfLine) return;
+      if (method !== "ai") { perfLine.hidden = true; return; }
+      perfLine.hidden = false;
+      const tf = hyb.fps || 0;
+      const af = ai.inferFps || 0;
+      perfLine.textContent = "추적 " + tf.toFixed(1) + " fps · AI " + af.toFixed(1) + " fps";
+      perfLine.className = "perf-line" + (tf > 0 && tf < 12 ? " warn" : (tf > 0 ? "" : " off"));
+    }
 
     // 테스트 시뮬레이션
     let sim = null;
@@ -1035,7 +1361,7 @@
         "AI 클래스: <b>" + cls.join(" · ") + "</b> (신뢰도 " + Math.round(conf * 100) + "% 이상)"
       ];
       if (ai.status === "ready") {
-        parts.push("백엔드 <b>" + (ai.backend || "-") + "</b> · 추론 <b>" + ai.inferFps.toFixed(1) + " fps</b> · 마지막 감지 <b>" + ai.detCount + "개</b>");
+        parts.push("백엔드 <b>" + (ai.backend || "-") + "</b> · 추적 <b>" + hyb.fps.toFixed(1) + " fps</b> · AI 앵커 <b>" + ai.inferFps.toFixed(1) + " fps</b> · 마지막 감지 <b>" + ai.detCount + "개</b>");
       } else if (ai.status === "loading") {
         parts.push("모델 로딩 중 — 잠시 후 자동으로 켜집니다");
       } else if (ai.status === "error") {
@@ -1071,6 +1397,7 @@
       renderObjectGrid();
       updateModeLabels();
       renderAiMeta();
+      if (typeof renderPerfLine === "function") renderPerfLine();
       if (typeof redrawIdle === "function") redrawIdle();
     }
 
@@ -1632,6 +1959,7 @@
       ai.lastResult = null;
       ai.lastGrade = "";
       ai.nextId = 1;      // 설정을 바꾸면 트랙 번호도 #1 부터
+      resetHybrid();      // (v6) 전역 이동·템플릿 상태도 같이 초기화
     }
 
     function allowedClasses(obj) {
@@ -1652,7 +1980,10 @@
       return {
         t, x: det.x, y: det.y, w: det.w, h: det.h,
         cx: c.cx, cy: c.cy, conf: det.score,
-        clipL, clipR, border: clipL || clipR
+        clipL, clipR, border: clipL || clipR,
+        src: "ai",
+        bgx: hyb.W ? hyb.bgCumX / hyb.W : 0,
+        bgy: hyb.H ? hyb.bgCumY / hyb.H : 0
       };
     }
 
@@ -1669,7 +2000,11 @@
         holdFrames: 0,      // (v5.1) 연속 보류 중인 프레임 수
         holdStart: 0,       // (v5.1) 보류 시작 시각
         holdLastDet: null,  // (v5.1) 보류시킨 마지막 감지(표시용)
-        heldTotal: 0        // (v5.1) 이 트랙에서 보류한 총 프레임 수
+        heldTotal: 0,       // (v5.1) 이 트랙에서 보류한 총 프레임 수
+        rulerW: det.w,      // (v6) AI 앵커가 알려준 박스 폭 — 템플릿 프레임의 '자'
+        rulerH: det.h,      // (v6) 박스 높이
+        tmplActive: false,  // (v6) 템플릿 추적 프레임이 들어왔는지
+        tmplFail: 0         // (v6) 연속 템플릿 실패 횟수
       };
       return tr;
     }
@@ -1728,6 +2063,8 @@
       const fr = tr.frames;
       if (fr.length < AI_CFG.PARKED_FRAMES) return false;
       const tail = fr.slice(-AI_CFG.PARKED_FRAMES);
+      // (v6) 30fps 대응 — 6프레임이 200ms밖에 안 되면 저속 주행차를 주차로 오판한다
+      if (tail[tail.length - 1].t - tail[0].t < AI_CFG.PARKED_MIN_MS) return false;
       let maxD = 0;
       for (const f of tail) {
         const d = Math.hypot(f.cx - tail[0].cx, f.cy - tail[0].cy);
@@ -1853,6 +2190,9 @@
       frames.push(f);
       tr.lastT = t;
       tr.missed = 0;
+      // (v6) AI 앵커 프레임 — 이후 템플릿 프레임의 '자'를 여기에 맞춘다
+      tr.rulerW = f.w;
+      tr.rulerH = f.h;
       tr.parked = isParked(tr);
       // 주차/정지 차 트랙은 프레임을 무한히 쌓지 않고 짧게 유지 (화면 표시만)
       if (tr.parked) {
@@ -1860,6 +2200,38 @@
       }
       if (frames.length > AI_CFG.MAX_FRAMES) frames.shift();
       if (frames.length >= AI_CFG.MAX_FRAMES) { finalizeTrack(tr, "cap"); return null; }
+      return tr;
+    }
+
+    // (v6) 아주 먼 배경의 작은 차 — 새 트랙을 만들지 않는다. 공(야구·테니스·축구)은 실제로 작게 보이므로 예외.
+    function tooSmallForTrack(det) {
+      const obj = OBJECT_MAP[objectKey] || currentObject();
+      if (!obj.road) return false;
+      return det.w < AI_CFG.MIN_TRACK_W && det.h < AI_CFG.MIN_TRACK_H;
+    }
+
+    // (v6) AI 앵커 보정 — 템플릿 추적이 이미 더 새 프레임을 가지고 있을 때
+    //      박스 크기(자)는 조금씩, 위치는 마지막 프레임을 2% 이내로만 밀어 급격한 점프를 막는다.
+    function anchorUpdate(tr, det, t) {
+      const frames = tr.frames;
+      if (!frames.length) return tr;
+      const last = frames[frames.length - 1];
+      const nw = tr.rulerW || last.w;
+      const nh = tr.rulerH || last.h;
+      tr.rulerW = nw + (det.w - nw) * HYB.SIZE_SMOOTH;
+      tr.rulerH = nh + (det.h - nh) * HYB.SIZE_SMOOTH;
+      let dx = (det.x + det.w / 2) - last.cx;
+      let dy = (det.y + det.h / 2) - last.cy;
+      const d = Math.hypot(dx, dy);
+      const lim = 0.02;                       // 화면 폭의 2%를 넘게 밀지 않는다
+      if (d > lim) { dx = dx / d * lim; dy = dy / d * lim; }
+      const mvx = dx * HYB.POS_SMOOTH;
+      const mvy = dy * HYB.POS_SMOOTH;
+      last.cx += mvx; last.cy += mvy;
+      last.x += mvx; last.y += mvy;
+      tr.anchorT = t;
+      tr.anchorN = (tr.anchorN || 0) + 1;
+      tr.missed = 0;
       return tr;
     }
 
@@ -1909,8 +2281,18 @@
       pairs.sort((a, b) => a.cost - b.cost);
       for (const p of pairs) {
         if (usedDet[p.i] || usedTrack.has(p.j)) continue;
-        if (tracks[p.j].done) continue;
-        const pushed = trackPush(tracks[p.j], dets[p.i], t, p.hold);
+        const trj = tracks[p.j];
+        if (trj.done) continue;
+        // (v6) 추론 지연 때문에 AI 앵커가 템플릿 추적 프레임보다 과거 시각이면
+        //      프레임으로 끼워 넣지 않고 박스 크기(자)와 위치만 부드럽게 보정한다.
+        const lastF = trj.frames[trj.frames.length - 1];
+        if (!p.hold && lastF && lastF.src === "tmpl" && t < lastF.t - 8) {
+          anchorUpdate(trj, dets[p.i], t);
+          usedDet[p.i] = true;
+          usedTrack.add(p.j);
+          continue;
+        }
+        const pushed = trackPush(trj, dets[p.i], t, p.hold);
         if (!pushed) continue;
         usedDet[p.i] = true;
         usedTrack.add(p.j);
@@ -1920,6 +2302,8 @@
       // 매칭되지 않은 감지 = 새 트랙 (고유 ID 부여)
       for (let i = 0; i < dets.length; i++) {
         if (usedDet[i]) continue;
+        // (v6) 아주 먼 배경의 작은 차는 트랙을 만들지 않는다 — 번호 낭비·깜빡 경고 방지
+        if (tooSmallForTrack(dets[i])) { hyb.gatedDets++; continue; }
         let live = ai.tracks.filter(x => !x.done);
         if (live.length >= AI_CFG.MAX_LIVE) {
           // 자리가 없으면 주차/정지 트랙을 먼저 내보냄 (움직이는 차를 놓치지 않게)
@@ -1937,7 +2321,9 @@
       // 이번 프레임에 못 본 트랙
       for (const tr of ai.tracks) {
         if (tr.done) continue;
-        if (tr.lastT !== t) {
+        // (v6) 템플릿 프레임이 더 새로우면(template.lastT > t) 놓친 것으로 세지 않는다
+        if (tr.lastT === t || tr.lastT > t) continue;
+        {
           // (v5.1) 보류 한도를 넘겼는데 정상 크기 프레임이 안 돌아옴 → 그때 마감
           if ((tr.holdFrames || 0) > 0 &&
               (tr.holdFrames >= AI_CFG.MERGE_HOLD_FRAMES || (t - tr.holdStart) > AI_CFG.MERGE_HOLD_MS)) {
@@ -1945,7 +2331,9 @@
             continue;
           }
           tr.missed++;
-          if (tr.missed >= AI_CFG.LOST_LIMIT) finalizeTrack(tr, "lost");
+          // (v6) 템플릿 추적 중이던 트랙은 잠간 가려져도 조금 더 기다린다
+          const patience = tr.tmplActive ? AI_CFG.LOST_MS_TMPL : 0;
+          if (tr.missed >= AI_CFG.LOST_LIMIT && (t - tr.lastT) >= patience) finalizeTrack(tr, "lost");
         }
       }
 
@@ -2012,23 +2400,29 @@
       const first = frames[0], last = frames[frames.length - 1];
       const dt = (last.t - first.t) / 1000;
       if (dt <= 0) return null;
+      // (v6) 카메라 흘림 상쇄 — 두 끝 프레임에 누적된 전역 이동 차이를 빼 준다
+      const bgdx = (last.bgx || 0) - (first.bgx || 0);
+      const bgdy = (last.bgy || 0) - (first.bgy || 0);
+      const shake = Math.hypot(bgdx, bgdy);
 
       // 📐 4점 원근 보정이 켜져 있으면: 지면 접지점을 실제 m 평면으로 투영
       if (homog.on && homog.H3) {
-        const p0 = homogProject(groundPointOf(first, mw));
-        const p1 = homogProject(groundPointOf(last, mw));
+        const g0 = groundPointOf(first, mw), g1 = groundPointOf(last, mw);
+        const p0 = homogProject({ x: g0.x - (first.bgx || 0), y: g0.y - (first.bgy || 0) });
+        const p1 = homogProject({ x: g1.x - (last.bgx || 0), y: g1.y - (last.bgy || 0) });
         const realM = (p0 && p1) ? Math.hypot(p1.x - p0.x, p1.y - p0.y) : NaN;
         return {
-          kmh: (realM / dt) * 3.6, realM, dx: null, dt, mw,
+          kmh: (realM / dt) * 3.6, realM, dx: null, dt, mw, shake,
           innerCount: bw.innerCount, innerOk: bw.innerOk, metric: "homography",
           p0, p1
         };
       }
 
-      const dx = Math.abs(centerXOf(last, mw) - centerXOf(first, mw));
+      const dxs = (centerXOf(last, mw) - centerXOf(first, mw)) - bgdx;
+      const dx = Math.abs(dxs);
       const realM = (dx / mw) * obj.len;
       return {
-        kmh: (realM / dt) * 3.6, realM, dx, dt, mw,
+        kmh: (realM / dt) * 3.6, realM, dx, dxs, dt, mw, shake,
         innerCount: bw.innerCount, innerOk: bw.innerOk, metric: "width"
       };
     }
@@ -2042,13 +2436,18 @@
         const a = frames[i - 1], b = frames[i];
         const dt = (b.t - a.t) / 1000;
         if (dt <= 0.005) continue;
+        // (v6) 프레임 사이 구간에서도 카메라 흘림을 뻀다
+        const bgdx = (b.bgx || 0) - (a.bgx || 0);
+        const bgdy = (b.bgy || 0) - (a.bgy || 0);
         let d;
         if (homog.on && homog.H3) {
-          const p = homogProject(groundPointOf(a, mw));
-          const q = homogProject(groundPointOf(b, mw));
+          const ga = groundPointOf(a, mw), gb = groundPointOf(b, mw);
+          const p = homogProject({ x: ga.x - (a.bgx || 0), y: ga.y - (a.bgy || 0) });
+          const q = homogProject({ x: gb.x - (b.bgx || 0), y: gb.y - (b.bgy || 0) });
           d = (p && q) ? Math.hypot(q.x - p.x, q.y - p.y) : NaN;
         } else {
-          d = (Math.abs(centerXOf(b, mw) - centerXOf(a, mw)) / mw) * obj.len;
+          const step = (centerXOf(b, mw) - centerXOf(a, mw)) - bgdx;
+          d = (Math.abs(step) / mw) * obj.len;
         }
         if (isFinite(d)) out.push((d / dt) * 3.6);
       }
@@ -2096,8 +2495,9 @@
       ai.lastResult.held = tr.heldTotal || 0;
       if (frames.length < AI_CFG.MIN_FRAMES || !m) {
         ai.lastResult.reason = "too few frames " + frames.length;
-        // (v5.1) 최소 프레임을 못 채우고 끊기면 더 멀리서 찍어 달라는 안내를 잠깐 표시
-        shortTrackHint(frames.length, obj, reason);
+        // (v6) 자을 훨씬 작은(먼 배경) 객체로 만든 트랙은 안내도 띄우지 않는다
+        const bigEnough = !obj.road || !m || !m.mw || m.mw >= AI_CFG.MIN_TRACK_W;
+        if (bigEnough) shortTrackHint(frames.length, obj, reason);
         return;   // 너무 짧은 순간 튐 — 조용히 버림
       }
 
@@ -2118,7 +2518,9 @@
       //   · 총 이동이 차량 폭(길이)의 20% 미만  · 유효 속도 중앙값 3 km/h 미만
       const speeds = frameSpeeds(frames, obj, mw);
       const medKmh = speeds.length ? median(speeds) : 0;
+      const tmplN = frames.filter(f => f.src === "tmpl").length;
       ai.lastResult.medKmh = medKmh;
+      ai.lastResult.tmplFrames = tmplN;
       const movedEnough = m.metric === "homography"
         ? realM >= obj.len * AI_CFG.MIN_TRAVEL_W
         : (dx >= mw * AI_CFG.MIN_TRAVEL_W);
@@ -2165,7 +2567,7 @@
         grade = "B";
       }
 
-      const dirTxt = last.cx > first.cx ? "좌 → 우" : "우 → 좌";
+      const dirTxt = (m.dxs != null ? m.dxs > 0 : last.cx > first.cx) ? "좌 → 우" : "우 → 좌";
       ai.holdUntil = performance.now() + 2500;
       ai.lastGrade = grade;
       ai.lastResult.kmh = kmh;
@@ -2180,6 +2582,8 @@
         detail: "AI #" + tr.id + " · " + frames.length + "프레임 · 신뢰도 " + (conf * 100).toFixed(0) + "% · 폭 변동 " +
           (innerOk ? (cv * 100).toFixed(0) + "%" : "--") + " · 이동 " + realM.toFixed(1) + " m" +
           (m.metric === "homography" ? " · 📐4점 보정" : "") +
+          (tmplN ? " · 템플릿 " + tmplN + "프레임" : "") +
+          (m.shake >= 0.01 ? " · 흘림보정 " + (m.shake * 100).toFixed(1) + "%" : "") +
           (tr.heldTotal ? " · 병합 보류 " + tr.heldTotal + "프레임" : "") +
           (gradeNote ? " · " + gradeNote : ""),
         tStr: nowStr(),
@@ -2247,6 +2651,7 @@
     async function runInference() {
       if (ai.busy || ai.status !== "ready" || !ai.model) return;
       const t0 = performance.now();
+      ai.lastAnchor = t0;
       ai.busy = true;
       try {
         fitAiCanvas();
@@ -2262,7 +2667,7 @@
         ai.prevRun = ai.lastRun;
         ai.inferFps = ai.inferFps ? ai.inferFps * 0.8 + inst * 0.2 : inst;
         if (ai.holdUntil < performance.now()) {
-          if (ai.primary) setAiStatus("lock", "🎯 AI 추적 중 · " + ai.primary.frames.length + "프레임 · " + ai.primary.label);
+          if (ai.primary) setAiStatus("lock", "🎯 추적 중 · " + ai.primary.frames.length + "프레임 · " + ai.primary.label + " · " + hyb.fps.toFixed(0) + "fps");
           else setAiStatus("live", "AI 감지 중 · 대상을 비추면 자동으로 잡습니다");
         }
         if (performance.now() - (ai.lastMeta || 0) > 400) {
@@ -2746,9 +3151,13 @@
       if (method === "ai") {
         if (sim && sim.kind === "ai") {
           feedSimDetection(now);
-        } else if (running && ai.status === "ready" && !ai.busy &&
-                   now - ai.lastRun >= AI_CFG.INFER_INTERVAL_MS) {
-          runInference();
+        } else if (running) {
+          // (v6) 매 프레임 템플릿 추적 → 20~30fps 위치 갱신
+          hybridStep(now);
+          // (v6) AI는 280ms 주기 앵커로만 — 추론이 끝나기 전에 다음 프레임을 기다리지 않는다
+          if (ai.status === "ready" && !ai.busy && now - ai.lastAnchor >= AI_CFG.ANCHOR_INTERVAL_MS) {
+            runInference();
+          }
         }
         drawAiOverlay();
         drawHomogOverlay();
@@ -2953,6 +3362,8 @@
       stopBtn.disabled = true;
       triggerState = null;
       finalizeAllTracks();
+      resetHybrid();
+      renderPerfLine();
       setStatus("", "대기 중");
     }
 
@@ -2985,7 +3396,7 @@
 
     // 검증용 상태 노출
     window.speedgunDebug = () => ({
-      version: "v5.1",
+      version: "v6",
       method,
       mode,
       objectKey,
@@ -3005,6 +3416,19 @@
       tracks: ai.tracks.filter(t => !t.done).length,
       primaryFrames: ai.primary ? ai.primary.frames.length : 0,
       primaryLabel: ai.primary ? ai.primary.label : "",
+      hybrid: {
+        enabled: hyb.enabled,
+        trackFps: Math.round(hyb.fps * 10) / 10,
+        aiFps: Math.round(ai.inferFps * 10) / 10,
+        steps: hyb.steps,
+        tmplFrames: hyb.tmplFrames,
+        bgHits: hyb.bgHits,
+        dupFrames: hyb.dupFrames,
+        gatedDets: hyb.gatedDets,
+        bg: { dx: hyb.bg.dx, dy: hyb.bg.dy, ok: hyb.bg.ok, conf: Math.round(hyb.bg.conf * 100) / 100 },
+        bgCum: { x: hyb.bgCumX, y: hyb.bgCumY },
+        perfText: perfLine ? perfLine.textContent : ""
+      },
       trackList: ai.tracks.filter(t => !t.done).map(t => ({
         id: t.id, label: t.label, frames: t.frames.length, parked: !!t.parked,
         kmh: (() => { const e = estimateFromFrames(t.frames, OBJECT_MAP[t.objKey] || currentObject()); return e && isFinite(e.kmh) ? Math.round(e.kmh * 10) / 10 : null; })()
@@ -3039,6 +3463,72 @@
       on: () => homog.on
     };
 
+    // ══════════════ v6: 하이브리드 추적 검증용 노출 ══════════════
+    //  · setSource(canvas) — 실제 픽셀이 있는 캔버스를 카메라 프레임처럼 쓰개
+    //  · playFile(url)     — 녹화 클립을 카메라처럼 재생 (실기기 없이 실전 검증)
+    window.speedgunHybrid = {
+      config: () => JSON.parse(JSON.stringify(HYB)),
+      set: (k, v) => { if (k in HYB) { HYB[k] = v; return true; } return false; },
+      setSource: (c) => { hyb.src = c || null; hyb.prev = null; return !!c; },
+      setEnabled: (v) => { hyb.enabled = !!v; return hyb.enabled; },
+      reset: () => { resetHybrid(); return true; },
+      step: (t) => {
+        hybridStep(t == null ? performance.now() : t);
+        return {
+          fps: Math.round(hyb.fps * 10) / 10, steps: hyb.steps, tmpl: hyb.tmplFrames,
+          bg: { dx: hyb.bg.dx, dy: hyb.bg.dy, ok: hyb.bg.ok },
+          bgCum: { x: hyb.bgCumX, y: hyb.bgCumY }
+        };
+      },
+      feedTracks: (dets, t) => { trackUpdate(dets, t); return ai.tracks.filter(x => !x.done).length; },
+      gate: (w, h) => tooSmallForTrack({ w: w, h: h }),
+      state: () => ({
+        trackFps: Math.round(hyb.fps * 10) / 10, steps: hyb.steps,
+        tmplFrames: hyb.tmplFrames, bgHits: hyb.bgHits, dupFrames: hyb.dupFrames, gated: hyb.gatedDets,
+        bg: { dx: hyb.bg.dx, dy: hyb.bg.dy, ok: hyb.bg.ok, conf: Math.round(hyb.bg.conf * 100) / 100 },
+        bgCum: { x: Math.round(hyb.bgCumX * 10) / 10, y: Math.round(hyb.bgCumY * 10) / 10 },
+        canvas: { W: hyb.W, H: hyb.H },
+        tracks: ai.tracks.filter(t => !t.done).map(t => ({
+          id: t.id, label: t.label, frames: t.frames.length, parked: !!t.parked,
+          rulerW: Math.round((t.rulerW || 0) * 1000) / 1000,
+          tmpl: t.frames.filter(f => f.src === "tmpl").length,
+          head: t.frames.length ? { t: Math.round(t.frames[0].t), cx: t.frames[0].cx, bgx: t.frames[0].bgx || 0 } : null,
+          tail: t.frames.length ? { t: Math.round(t.frames[t.frames.length - 1].t), cx: t.frames[t.frames.length - 1].cx, bgx: t.frames[t.frames.length - 1].bgx || 0 } : null,
+          kmh: (() => { const e = measureFrames(t.frames, OBJECT_MAP[t.objKey] || currentObject()); return e && isFinite(e.kmh) ? Math.round(e.kmh * 10) / 10 : null; })()
+        }))
+      }),
+      finalizeAll: () => { finalizeAllTracks(); return logs.slice(); },
+      playFile: async (url) => {
+        if (!video) return false;
+        video.srcObject = null;
+        video.loop = false;
+        video.muted = true;
+        video.src = url;
+        try { await video.play(); } catch (e) { return false; }
+        if (!video.videoWidth) {
+          await new Promise(res => {
+            const onMeta = () => { video.removeEventListener("loadedmetadata", onMeta); res(); };
+            video.addEventListener("loadedmetadata", onMeta);
+            setTimeout(res, 1500);
+          });
+        }
+        fitCanvasToVideo();
+        running = true; sim = null; simTailUntil = 0;
+        resetTracks(); triggerState = null;
+        startBtn.disabled = true; stopBtn.disabled = false;
+        if (!rafId) rafId = requestAnimationFrame(processFrame);
+        return true;
+      },
+      stopFile: () => {
+        running = false;
+        try { video.pause(); } catch (e) {}
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        finalizeAllTracks();
+        startBtn.disabled = false; stopBtn.disabled = true;
+        return logs.slice();
+      }
+    };
+
     // ══════════════ 시작 ══════════════
     setupBuffers();
     loadCameras("");
@@ -3053,7 +3543,7 @@
       ctx.fillStyle = "#2b3a4d";
       ctx.font = "bold 26px -apple-system, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("🤖 AI 자동 추적 v5.1 — 여러 차를 동시에 추적합니다", canvas.width / 2, canvas.height / 2 - 10);
+      ctx.fillText("🤖 하이브리드 추적 v6 — AI 앵커 + 템플릿 30fps", canvas.width / 2, canvas.height / 2 - 10);
       ctx.font = "16px -apple-system, sans-serif";
       ctx.fillStyle = "#40546b";
       ctx.fillText("대상(승용차 · 야구공 등)을 고르고 카메라를 켜세요", canvas.width / 2, canvas.height / 2 + 26);
