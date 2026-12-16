@@ -926,7 +926,7 @@
       BG_X0: 0.28,           // 좌상단 상태 표시줄은 빼고 본다
       BG_MAX_DX: 12,         // 보정 상한(트래킹 px) — 과보정 방지
       BG_MAX_DY: 9,
-      BG_MAX_ABS: 9,         // 최적 SAD가 이보다 나쁘면 보정하지 않음(0~255)
+      BG_MAX_ABS: 26,        // 최적 SAD가 이보다 나쁘면 보정하지 않음(0~255) — 보간으로 재샘플되므로 여유를 둔다
       BG_MIN_GRAD: 22,       // (표본점) 이보다 경계가 강한 곳만 쓴다 — 평평한 하는 이동을 못 가린다
       BG_MAX_PTS: 160,       // 표본점 상한
       BG_MIN_GAIN: 0.82,     // 제자리(0,0) 대비 이만큼 좋아야 신뢰
@@ -1078,9 +1078,21 @@
       const sharp = isFinite(second) ? (second - best) / Math.max(1e-6, best) : 1;
       const ok = best <= HYB.BG_MAX_ABS && gain >= HYB.BG_MIN_GAIN && sharp >= 0.05;
       if (!ok) return { dx: 0, dy: 0, conf: Math.max(0, gain), ok: false };
+      // 정수 격자 위에서 찾은 최적점을 포물선으로 보간해 소수점 이동량까지 낸다
+      let fx = 0, fy = 0;
+      const sL = score(bdx - 1, bdy), sR = score(bdx + 1, bdy);
+      const sU = score(bdx, bdy - 1), sD = score(bdx, bdy + 1);
+      if (isFinite(sL) && isFinite(sR)) {
+        const den = sL - 2 * best + sR;
+        if (Math.abs(den) > 1e-6) fx = clamp(0.5 * (sL - sR) / den, -0.5, 0.5);
+      }
+      if (isFinite(sU) && isFinite(sD)) {
+        const den = sU - 2 * best + sD;
+        if (Math.abs(den) > 1e-6) fy = clamp(0.5 * (sU - sD) / den, -0.5, 0.5);
+      }
       return {
-        dx: clamp(bdx, -HYB.BG_MAX_DX, HYB.BG_MAX_DX),
-        dy: clamp(bdy, -HYB.BG_MAX_DY, HYB.BG_MAX_DY),
+        dx: clamp(bdx + fx, -HYB.BG_MAX_DX, HYB.BG_MAX_DX),
+        dy: clamp(bdy + fy, -HYB.BG_MAX_DY, HYB.BG_MAX_DY),
         conf: gain, ok: true
       };
     }
