@@ -2444,9 +2444,21 @@
     }
 
     function baseWidth(frames) {
-      const inner = frames.filter(f => !f.border);
+      // (v6) 템플릿 프레임은 앵커가 준 폭을 그대로 이어받으므로, '자'는 AI 앵커 프레임의 폭으로 잡는다.
+      //      (템플릿 폭만 보면 폭 변동이 0으로 보여 엉터리 값을 걸러내는 게이트가 무력해진다)
+      const ai = frames.filter(f => f.src === "ai");
+      const innerAll = frames.filter(f => !f.border);
+      const innerAi = ai.filter(f => !f.border);
+      const inner = (ai.length >= AI_CFG.MIN_INNER && innerAi.length >= AI_CFG.MIN_INNER) ? innerAi : innerAll;
       const innerOk = inner.length >= AI_CFG.MIN_INNER;
-      const mw = inner.length ? median(inner.map(f => f.w)) : percentile(frames.map(f => f.w), 0.8);
+      let mw;
+      if (inner.length) {
+        mw = median(inner.map(f => f.w));
+      } else if (ai.length >= 2) {
+        mw = median(ai.map(f => f.w));
+      } else {
+        mw = percentile(frames.map(f => f.w), 0.8);
+      }
       return { mw, inner, innerOk, innerCount: inner.length };
     }
 
