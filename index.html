@@ -7,7 +7,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>웹캠 스피드건 v4 · AI 자동 추적</title>
+  <title>웹캠 스피드건 v5 · AI 자동 추적</title>
+  <meta name="app-version" content="5" />
   <style>
     :root {
       --bg: #0f1419;
@@ -375,6 +376,18 @@
     .preset-btn:hover:not(:disabled) { background: #1b2532; color: var(--text); }
     .preset-btn.active { background: #0e7490; border-color: #22d3ee; color: #e0f2fe; }
 
+    /* ── 4점 원근 보정 ── */
+    .homog-size { display: flex; gap: 10px; margin-top: 8px; }
+    .homog-size label {
+      flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+      font-size: 12.5px; color: var(--muted);
+    }
+    .homog-size input { flex: 1; min-width: 0; width: auto; }
+    .homog-btns { display: flex; gap: 6px; margin-top: 8px; }
+    .homog-btns button { flex: 1; min-height: 40px; padding: 0 8px; white-space: normal; line-height: 1.2; }
+    .homog-btns button.on { background: #0e7490; border-color: #22d3ee; color: #e0f2fe; }
+    .field.picking { outline: 1px dashed #22d3ee; outline-offset: 6px; border-radius: 8px; }
+
     /* ── 대상 프리셋 ── */
     .obj-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .obj-btn {
@@ -519,10 +532,10 @@
 <body>
   <div class="container">
     <div class="card">
-      <h1>📷 웹캠 스피드건 <span class="ver">v4</span></h1>
+      <h1>📷 웹캠 스피드건 <span class="ver">v5</span></h1>
       <p class="sub" id="subText">
         <span id="subLead">브라우저 안에서 <strong>AI가 차·트럭·버스·공을 직접 인식</strong>해 따라가며 속도를 계산합니다. 거리 입력은 필요 없습니다.</span>
-        <span class="tip" id="autoTip">💡 휴대폰을 거치대에 고정하고, 대상이 화면을 <b>왼쪽→오른쪽(또는 반대)</b>으로 지나가게 찍어 주세요.<br>💡 차는 <b>옆모습</b>이 다 보이게 찍어야 정확합니다. 화면 가장자리에서 잘린 프레임은 폭 계산에서 빼고 중앙 프레임만 씁니다.</span>
+        <span class="tip" id="autoTip">💡 휴대폰을 거치대에 고정하고, 대상이 화면을 <b>왼쪽→오른쪽(또는 반대)</b>으로 지나가게 찍어 주세요.<br>💡 여러 차가 지나가도 <b>#1 · #2</b>로 따로 추적해 각각 기록합니다. 주차/정지 차는 <b>정지 #n</b>으로만 표시되고 기록되지 않습니다.</span>
         <span class="tip" id="linesTip" hidden>💡 두 선 사이의 실제 거리(m)를 넣으면, 물체가 그 사이를 지나는 시간으로 속도를 계산합니다.</span>
       </p>
 
@@ -534,7 +547,7 @@
 
       <div class="mode-toggle method-toggle" role="group" aria-label="측정 방식 선택">
         <button class="mode-btn active" id="methodAiBtn" type="button" aria-pressed="true">
-          🤖 AI 자동 추적<small>v4 · 객체 인식</small>
+          🤖 AI 자동 추적<small>v5 · 멀티 추적</small>
         </button>
         <button class="mode-btn" id="methodLinesBtn" type="button" aria-pressed="false">
           📏 기준선 통과<small>A↔B</small>
@@ -574,6 +587,25 @@
         <div class="obj-grid" id="objectGrid"></div>
         <div class="hint-line">AI가 찾은 박스의 <b>픽셀 폭</b>을 자로 삼아 이동 거리·속도를 역산합니다. 거리는 따로 입력하지 않습니다.</div>
         <div class="ai-meta" id="aiMeta">AI 클래스: <b>car · truck · bus · motorcycle</b> (신뢰도 45% 이상)</div>
+      </div>
+
+      <div class="field" id="homogField">
+        <label>
+          <span>📐 4점 원근 보정 <span style="font-weight:600;opacity:.75">(선택)</span></span>
+          <strong id="homogState">꺼짐</strong>
+        </label>
+        <div class="hint-line">도로 바닥의 네 꼭짓점을 찍으면 그 평면을 실제 m로 펴서 거리·속도를 계산합니다. <b>껀 채로도 기존 자동 추정</b>으로 동작합니다.</div>
+        <div class="presets" id="homogPresets"></div>
+        <div class="homog-size">
+          <label>가로 <input type="number" id="homogW" value="8" min="1" max="100" step="0.25" inputmode="decimal" /> m</label>
+          <label>세로 <input type="number" id="homogH" value="3.25" min="0.5" max="50" step="0.25" inputmode="decimal" /> m</label>
+        </div>
+        <div class="homog-btns">
+          <button type="button" id="homogStartBtn">4점 찍기</button>
+          <button type="button" id="homogApplyBtn" disabled>보정 적용</button>
+          <button type="button" id="homogResetBtn">초기화</button>
+        </div>
+        <div class="hint" id="homogNote">순서: 화면 위 도로 바닥의 <b>좌상 → 우상 → 우하 → 좌하</b>를 차례로 탭하세요.</div>
       </div>
 
       <div class="field">
@@ -679,6 +711,15 @@
     const aiBadgeText = document.getElementById("aiBadgeText");
     const aiSwitchBtn = document.getElementById("aiSwitchBtn");
     const aiMeta = document.getElementById("aiMeta");
+    const homogField = document.getElementById("homogField");
+    const homogState = document.getElementById("homogState");
+    const homogPresets = document.getElementById("homogPresets");
+    const homogWInput = document.getElementById("homogW");
+    const homogHInput = document.getElementById("homogH");
+    const homogStartBtn = document.getElementById("homogStartBtn");
+    const homogApplyBtn = document.getElementById("homogApplyBtn");
+    const homogResetBtn = document.getElementById("homogResetBtn");
+    const homogNote = document.getElementById("homogNote");
 
     // 스마트폰 후면 카메라 수평 화각 약 68° (반각 34°) 기준 추정 계수
     const FOV_FACTOR = 2 * Math.tan((34 * Math.PI) / 180);
@@ -695,6 +736,7 @@
     const OBJECT_PRESETS = [
       { key: "car",      emoji: "🚗", name: "승용차",   len: 4.6,   simW: 0.16,  simKmh: 72, road: true,  kind: "car",     group: "car" },
       { key: "suv",      emoji: "🚙", name: "SUV/RV",   len: 4.8,   simW: 0.17,  simKmh: 68, road: true,  kind: "suv",     group: "car" },
+      { key: "van",      emoji: "🚐", name: "카니발/미니밴", len: 5.15, simW: 0.185, simKmh: 64, road: true, kind: "van",    group: "car" },
       { key: "compact",  emoji: "🚕", name: "경차",     len: 3.6,   simW: 0.125, simKmh: 70, road: true,  kind: "compact", group: "car" },
       { key: "baseball", emoji: "⚾", name: "야구공",   len: 0.073, simW: 0.008,  simKmh: 66, road: false, kind: "baseball", group: "ball" },
       { key: "tennis",   emoji: "🎾", name: "테니스공", len: 0.067, simW: 0.0075, simKmh: 62, road: false, kind: "tennis",  group: "ball" },
@@ -753,12 +795,23 @@
       BALL_CLASSES: ["sports ball"],
       EDGE_MARGIN: 0.08,        // 좌우 8% 이내에 닿은 박스 = 잘린 프레임
       MATCH_IOU: 0.12,          // 같은 트랙으로 볼 최소 IoU
-      MATCH_DIST: 0.22,         // 또는 직전 중심 거리(화면 폭 대비)
-      MATCH_PRED: 0.20,         // 또는 예상 위치(등속 예측)와의 거리
-      MAX_JUMP: 0.45,           // 예상 위치에서 이보다 벗어나면 다른 물체
+      MATCH_DIST: 0.14,         // 또는 직전 중심 거리(화면 폭 대비)
+      MATCH_PRED: 0.18,         // 또는 예상 위치(등속 예측)와의 거리
+      JUMP_MIN: 0.09,           // 정지·저속 트랙에 허용하는 중심 점프
+      JUMP_MAX: 0.30,           // 고속 트랙에 허용하는 중심 점프 상한
+      JUMP_SPEED_MULT: 2.2,     // 프레임당 이동의 몇 배까지 점프로 봐줄지
+      MAX_SIZE_JUMP: 0.35,      // 박스 폭·높이가 35% 이상 급변하면 다른 물체로 분리
+      MAX_LIVE: 8,              // 동시 추적 트랙 수
+      PARKED_FRAMES: 6,         // 이만큼 프레임 동안
+      PARKED_MOTION: 0.006,     // 화면 폭의 0.6% 이상 안 움직이면 주차/정지
+      PARKED_KEEP: 12,          // 주차 차 트랙은 이 프레임만 유지(계속 쌓지 않음)
+      MIN_TRAVEL_W: 0.20,       // 총 이동이 차량 폭의 20% 미만 → 주차/정지로 폐기
+      PARKED_KMH: 3,            // 유효 속도 중앙값이 3 km/h 미만 → 주차/정지로 폐기
+      TRIM_RATIO: 0.25,         // 뒤에 붙은 정지 꼬리 프레임 정리 기준(중앙 속도의 25%)
       MIN_FRAMES: 4,            // 속도 확정 최소 추적 프레임
       MIN_INNER: 2,             // 속도 확정에 필요한 '중앙 완전 프레임' 수
       LOST_LIMIT: 5,            // 놓친 프레임 허용치
+      MAX_GAP_MS: 300,          // 프레임 사이 시간이 이보다 벌어지면 다른 측정으로 끊기
       MAX_FRAMES: 90,           // 트랙 최대 프레임
       MAX_CV: 0.50,             // 폭 변동(CV) 상한 — 넘으면 가짜 트랙
       ROAD_MAX_ASPECT: 2.0,     // 차인데 세로가 가로의 2배를 넘으면 차체 일부만 잡힌 것
@@ -994,6 +1047,7 @@
       autoTip.hidden = !isAi;
       linesTip.hidden = isAi;
       objectField.hidden = !isAi;
+      if (homogField) homogField.hidden = !isAi;
       objToggle.hidden = isAi;
       distanceField.hidden = isAi;
       lineAField.hidden = isAi;
@@ -1319,6 +1373,231 @@
       return true;
     }
 
+    // ══════════════ 📐 4점 원근 보정 (호모그래피) ══════════════
+    // 도로 바닥의 네 꼭짓점(좌상→우상→우하→좌하)을 실제 가로·세로(m) 사각형에 대응시켜
+    // 3×3 호모그래피 H 를 구하고, 차량 박스 하단 중앙(지면 접지점)을 m 평면으로 투영한다.
+    const HOMOG_PRESETS = [
+      { label: "2차로 8 × 3.25 m", w: 8.0, h: 3.25 },
+      { label: "1차로 3.5 × 3.25 m", w: 3.5, h: 3.25 },
+      { label: "3차로 12 × 3.25 m", w: 12.0, h: 3.25 },
+      { label: "교차로 10 × 5 m", w: 10.0, h: 5.0 }
+    ];
+
+    const homog = {
+      on: false,        // 적용 여부
+      picking: false,   // 4점 찍는 중
+      pts: [],          // [{x,y}] 캔버스 정규화 좌표(0~1)
+      w: 8.0,
+      h: 3.25,
+      H3: null,
+      err: ""
+    };
+
+    // 8×8 선형계 풀이 (가우스-조르단) — DLT 의 8개 미지수
+    function solveLinear(A, b) {
+      const n = b.length;
+      const M = [];
+      for (let i = 0; i < n; i++) M.push(A[i].slice().concat([b[i]]));
+      for (let c = 0; c < n; c++) {
+        let piv = c;
+        for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+        if (Math.abs(M[piv][c]) < 1e-12) return null;
+        if (piv !== c) { const tmp = M[piv]; M[piv] = M[c]; M[c] = tmp; }
+        const d = M[c][c];
+        for (let k = c; k <= n; k++) M[c][k] /= d;
+        for (let r = 0; r < n; r++) {
+          if (r === c) continue;
+          const f = M[r][c];
+          if (!f) continue;
+          for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+        }
+      }
+      return M.map(row => row[n]);
+    }
+
+    // 네 점(정규화 이미지 좌표) → 실제 m 사각형 (0,0)-(w,0)-(w,h)-(0,h)
+    function homogSolve(pts, w, h) {
+      if (!pts || pts.length !== 4) return null;
+      const dst = [[0, 0], [w, 0], [w, h], [0, h]];
+      const A = [], b = [];
+      for (let i = 0; i < 4; i++) {
+        const x = pts[i].x, y = pts[i].y, X = dst[i][0], Y = dst[i][1];
+        A.push([x, y, 1, 0, 0, 0, -X * x, -X * y]); b.push(X);
+        A.push([0, 0, 0, x, y, 1, -Y * x, -Y * y]); b.push(Y);
+      }
+      const hv = solveLinear(A, b);
+      if (!hv || hv.some(v => !isFinite(v))) return null;
+      return [[hv[0], hv[1], hv[2]], [hv[3], hv[4], hv[5]], [hv[6], hv[7], 1]];
+    }
+
+    // 볼록 사각형·넓이 검사 (뒤집히거나 퇴화한 네 점 거르기)
+    function quadValid(pts) {
+      let sign = 0, area = 0;
+      const order = [0, 1, 2, 3, 0];
+      for (let i = 0; i < 4; i++) {
+        const a = pts[i], b = pts[(i + 1) % 4], c = pts[(i + 2) % 4];
+        const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+        if (Math.abs(cross) < 1e-6) return false;
+        const s = cross > 0 ? 1 : -1;
+        if (sign === 0) sign = s; else if (s !== sign) return false;
+        area += (a.x * b.y - b.x * a.y);
+      }
+      return Math.abs(area / 2) > 0.004;
+    }
+
+    function homogProject(p) {
+      const H = homog.H3;
+      if (!H || !p) return null;
+      const X = H[0][0] * p.x + H[0][1] * p.y + H[0][2];
+      const Y = H[1][0] * p.x + H[1][1] * p.y + H[1][2];
+      const W = H[2][0] * p.x + H[2][1] * p.y + H[2][2];
+      if (!W || Math.abs(W) < 1e-9) return null;
+      const x = X / W, y = Y / W;
+      if (!isFinite(x) || !isFinite(y) || Math.abs(x) > 1e4 || Math.abs(y) > 1e4) return null;
+      return { x, y };
+    }
+
+    function homogSyncUI() {
+      if (!homogState) return;
+      homogState.textContent = homog.on
+        ? "켜짐 · " + homog.w.toFixed(2) + " × " + homog.h.toFixed(2) + " m"
+        : homog.picking ? "4점 찍는 중 (" + homog.pts.length + "/4)"
+        : homog.pts.length === 4 ? "적용 대기" : "꺼짐";
+      homogStartBtn.textContent = homog.picking ? "찍는 중… 취소" : "4점 찍기";
+      homogStartBtn.classList.toggle("on", homog.picking);
+      homogApplyBtn.disabled = homog.pts.length !== 4;
+      homogApplyBtn.classList.toggle("on", homog.on);
+      homogField.classList.toggle("picking", homog.picking);
+      const names = ["좌상", "우상", "우하", "좌하"];
+      homogNote.textContent = homog.err ? homog.err
+        : homog.picking
+          ? "화면을 탭해 " + (homog.pts.length + 1) + "번째 점(" + names[Math.min(3, homog.pts.length)] + ")을 찍으세요."
+        : homog.on
+          ? "지면 접지점 기준으로 속도를 계산 중입니다. 다시 찍으려면 「초기화」 후 재설정하세요."
+        : homog.pts.length === 4
+          ? "점 4개를 찍었습니다. 가로·세로 길이를 정하고 「보정 적용」을 누르세요."
+          : "순서: 화면 위 도로 바닥의 좌상 → 우상 → 우하 → 좌하를 차례로 탭하세요.";
+    }
+
+    function renderHomogPresets() {
+      if (!homogPresets) return;
+      homogPresets.innerHTML = "";
+      HOMOG_PRESETS.forEach(p => {
+        const b = document.createElement("button");
+        b.type = "button";
+        const active = Math.abs(homog.w - p.w) < 1e-6 && Math.abs(homog.h - p.h) < 1e-6;
+        b.className = "preset-btn" + (active ? " active" : "");
+        b.textContent = p.label;
+        b.addEventListener("click", () => {
+          homog.w = p.w;
+          homog.h = p.h;
+          homogWInput.value = String(p.w);
+          homogHInput.value = String(p.h);
+          homogPresets.querySelectorAll("button").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
+          if (homog.pts.length === 4) homogApply(true);
+          else homogSyncUI();
+        });
+        homogPresets.appendChild(b);
+      });
+    }
+
+    function homogApply(announce) {
+      homog.err = "";
+      const wv = Number(homogWInput.value);
+      const hv = Number(homogHInput.value);
+      if (isFinite(wv) && wv > 0) homog.w = wv;
+      if (isFinite(hv) && hv > 0) homog.h = hv;
+      if (homog.pts.length !== 4) {
+        homog.err = "점 4개가 필요합니다.";
+        homogSyncUI();
+        return false;
+      }
+      if (!quadValid(homog.pts)) {
+        homog.on = false; homog.H3 = null;
+        homog.err = "네 점이 볼록 사각형이 아니거나 너무 작습니다. 다시 찍어 주세요.";
+        homogSyncUI();
+        return false;
+      }
+      const H = homogSolve(homog.pts, homog.w, homog.h);
+      if (!H) {
+        homog.on = false; homog.H3 = null;
+        homog.err = "보정 계산에 실패했습니다. 점을 다시 찍어 주세요.";
+        homogSyncUI();
+        return false;
+      }
+      homog.H3 = H;
+      homog.on = true;
+      homog.picking = false;
+      resetTracks();
+      if (announce) setStatus("live", "📐 4점 원근 보정 켜짐 · " + homog.w.toFixed(2) + " × " + homog.h.toFixed(2) + " m");
+      homogSyncUI();
+      return true;
+    }
+
+    function homogReset() {
+      homog.on = false;
+      homog.picking = false;
+      homog.pts = [];
+      homog.H3 = null;
+      homog.err = "";
+      resetTracks();
+      homogSyncUI();
+    }
+
+    function homogAddPoint(nx, ny) {
+      if (!homog.picking) return;
+      if (homog.pts.length >= 4) homog.pts = [];
+      homog.pts.push({ x: Math.max(0, Math.min(1, nx)), y: Math.max(0, Math.min(1, ny)) });
+      if (homog.pts.length === 4) {
+        homog.picking = false;
+        homogApply(true);
+      } else {
+        homogSyncUI();
+      }
+    }
+
+    // 캔버스 위 탭 좌표 → 캔버스 정규화(0~1) 좌표
+    function canvasPointFromEvent(e) {
+      const r = canvas.getBoundingClientRect ? canvas.getBoundingClientRect()
+        : { left: 0, top: 0, width: canvas.width, height: canvas.height };
+      const rw = Math.max(1, r.width), rh = Math.max(1, r.height);
+      let x = (e.clientX - r.left) / rw;
+      let y = (e.clientY - r.top) / rh;
+      const boxAR = rw / rh, cvAR = canvas.width / Math.max(1, canvas.height);
+      if (boxAR > cvAR) {           // 좌우 레터박스
+        const fill = cvAR / boxAR;
+        x = (x - (1 - fill) / 2) / fill;
+      } else if (boxAR < cvAR) {    // 상하 레터박스
+        const fill = boxAR / cvAR;
+        y = (y - (1 - fill) / 2) / fill;
+      }
+      return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+    }
+
+    canvas.addEventListener("pointerdown", e => {
+      if (!homog.picking) return;
+      const p = canvasPointFromEvent(e);
+      homogAddPoint(p.x, p.y);
+    });
+
+    homogStartBtn.addEventListener("click", () => {
+      if (homog.picking) { homog.picking = false; homogSyncUI(); return; }
+      if (method !== "ai") setMethod("ai");
+      showError(running ? "" : "4점 원근 보정은 카메라를 켠 뒤 화면에서 찍는 것이 가장 정확합니다.");
+      homog.picking = true;
+      homog.pts = [];
+      homog.H3 = null;
+      homog.on = false;
+      homog.err = "";
+      homogSyncUI();
+      setStatus("arm", "📐 도로 바닥 네 꼭짓점을 찍어 주세요");
+    });
+    homogApplyBtn.addEventListener("click", () => homogApply(true));
+    homogResetBtn.addEventListener("click", () => homogReset());
+    homogWInput.addEventListener("change", () => { if (homog.pts.length === 4) homogApply(false); });
+    homogHInput.addEventListener("change", () => { if (homog.pts.length === 4) homogApply(false); });
+
     // ══════════════ v4 AI 객체 트래킹 ══════════════
     // 1) 프레임마다 COCO-SSD 추론 → 대상(차량군/공) 클래스 + 신뢰도 기준으로 후보만 남김
     // 2) 좌표는 화면 대비 0~1 비율로 바꿔 다중 객체 트래킹 (IoU + 중심 거리 매칭)
@@ -1362,36 +1641,99 @@
         objKey: objectKey,
         frames: [makeFrame(det, t)],
         missed: 0,
+        parked: false,
         lastT: t,
         done: false
       };
       return tr;
     }
 
-    // 등속 예측 — 빠른 물체는 프레임 간 이동이 커서 직전 위치만으로는 놓칩니다
+    // ── 트랙 매칭·분리 보조 (v5) ──────────────────
+    // 차로 옮겨 타기(ID 스위칭)를 막는 세 가지 체크:
+    //   ① 박스 크기 급변(35% 이상) ② 예상 위치 대비 비정상 점프 ③ 이동하다 갑자기 정지
+    function medianTail(arr, n) {
+      const tail = arr.slice(Math.max(0, arr.length - n));
+      return tail.length ? median(tail) : 0;
+    }
+
+    function boxSizeJump(tr, det) {
+      const fr = tr.frames;
+      if (!fr.length) return false;
+      const bw = medianTail(fr.map(f => f.w), 4);
+      const bh = medianTail(fr.map(f => f.h), 4);
+      if (!bw || !bh) return false;
+      const rw = Math.abs(det.w - bw) / Math.max(1e-6, bw);
+      const rh = Math.abs(det.h - bh) / Math.max(1e-6, bh);
+      return rw > AI_CFG.MAX_SIZE_JUMP || rh > AI_CFG.MAX_SIZE_JUMP;
+    }
+
+    function stepOf(a, b) { return Math.hypot(b.cx - a.cx, b.cy - a.cy); }
+
+    // 트랙이 최근에 프레임당 얼마나 움직였는지
+    function trackSpeedStep(tr) {
+      const fr = tr.frames;
+      const n = fr.length;
+      if (n < 2) return 0;
+      const a = fr[Math.max(0, n - 3)], b = fr[n - 1];
+      return stepOf(a, b) / Math.max(1, n - 1 - Math.max(0, n - 3));
+    }
+
+    // 점프 허용치 — 빠른 차는 크게, 서 있는 차는 작게
+    function jumpLimit(tr) {
+      const v = trackSpeedStep(tr);
+      return Math.max(AI_CFG.JUMP_MIN, Math.min(AI_CFG.JUMP_MAX, v * AI_CFG.JUMP_SPEED_MULT + 0.05));
+    }
+
+    // 화면에 계속 서 있는 차 — 주차/정지
+    function isParked(tr) {
+      const fr = tr.frames;
+      if (fr.length < AI_CFG.PARKED_FRAMES) return false;
+      const tail = fr.slice(-AI_CFG.PARKED_FRAMES);
+      let maxD = 0;
+      for (const f of tail) {
+        const d = Math.hypot(f.cx - tail[0].cx, f.cy - tail[0].cy);
+        if (d > maxD) maxD = d;
+      }
+      return maxD <= AI_CFG.PARKED_MOTION;
+    }
+
+    // 등속 예측 — 빠른 물체는 프레임 간 이동이 커서 직전 위치만으로는 놓칩니다.
+    // 놓친 프레임이 있으면 그만큼 더 나아간 위치로 예측합니다 (같은 차로 옮겨 타기 방지).
     function predictCenter(tr) {
       const fr = tr.frames;
       const n = fr.length;
       const b = fr[n - 1];
       if (n < 2) return { cx: b.cx, cy: b.cy };
       const a = fr[n - 2];
-      return { cx: b.cx + (b.cx - a.cx), cy: b.cy + (b.cy - a.cy) };
+      const k = 1 + Math.max(0, tr.missed || 0);
+      return { cx: b.cx + (b.cx - a.cx) * k, cy: b.cy + (b.cy - a.cy) * k };
     }
 
     function trackPush(tr, det, t) {
       const f = makeFrame(det, t);
       const frames = tr.frames;
-      const last = frames[frames.length - 1];
       const pred = predictCenter(tr);
 
-      // 예상 위치에서 너무 멀리 튀면 같은 물체가 아님
+      // ⓪ 프레임 사이가 너무 벌어졌으면 같은 측정으로 이어지지 않게 끊음
+      if (tr.lastT && t - tr.lastT > AI_CFG.MAX_GAP_MS) {
+        finalizeTrack(tr, "gap");
+        return null;
+      }
+
+      // ① 박스 크기가 급변하면 같은 차가 아님 (근접 차 ↔ 원거리 차 분리)
+      if (boxSizeJump(tr, det)) {
+        finalizeTrack(tr, "size");
+        return null;
+      }
+
+      // ② 예상 위치(직전 속도·방향)에서 비정상적으로 큰 점프 → 다른 차
       const jump = Math.hypot(f.cx - pred.cx, f.cy - pred.cy);
-      if (jump > AI_CFG.MAX_JUMP) {
+      if (jump > jumpLimit(tr)) {
         finalizeTrack(tr, "jump");
         return null;
       }
 
-      // 방향이 뚜렷하게 뒤집히면 새 트랙으로
+      // ③ 방향이 뚜렷하게 뒤집히면 새 트랙으로
       if (frames.length >= 3) {
         const a = frames[frames.length - 3];
         const b = frames[frames.length - 2];
@@ -1403,10 +1745,11 @@
         }
       }
 
-      // 멈춰 있는 물체(주차된 차) — 길게 잡히는데 이동이 없으면 트랙 종료
-      if (frames.length >= 8) {
-        const back = frames[frames.length - 6];
-        if (back && Math.abs(f.cx - back.cx) < AI_CFG.STOP_EPS) {
+      // ④ 달리던 트랙이 갑자기 멈추면 = 차가 빠지고 배경 차로 바뀐 것 → 그 자리에서 마감
+      if (frames.length >= 4) {
+        const b = frames[frames.length - 1];
+        const a = frames[frames.length - 2];
+        if (stepOf(b, f) <= AI_CFG.STOP_EPS && stepOf(a, b) > AI_CFG.STOP_EPS * 3) {
           finalizeTrack(tr, "stopped");
           return null;
         }
@@ -1415,6 +1758,11 @@
       frames.push(f);
       tr.lastT = t;
       tr.missed = 0;
+      tr.parked = isParked(tr);
+      // 주차/정지 차 트랙은 프레임을 무한히 쌓지 않고 짧게 유지 (화면 표시만)
+      if (tr.parked) {
+        while (frames.length > AI_CFG.PARKED_KEEP) frames.shift();
+      }
       if (frames.length > AI_CFG.MAX_FRAMES) frames.shift();
       if (frames.length >= AI_CFG.MAX_FRAMES) { finalizeTrack(tr, "cap"); return null; }
       return tr;
@@ -1425,21 +1773,29 @@
       const usedDet = new Array(dets.length).fill(false);
       const usedTrack = new Set();
 
-      // 매칭 후보를 비용순으로 정렬해 탐욕 매칭
+      // 1:1 매칭 — IoU + 직전/예상 중심 거리 + 크기 유사도.
+      // 크기가 35% 이상 급변하는 후보는 아예 매칭하지 않습니다 (다른 차로 옮겨 타기 차단).
       const pairs = [];
       for (let i = 0; i < dets.length; i++) {
         for (let j = 0; j < tracks.length; j++) {
           const tr = tracks[j];
-          if (tr.label !== dets[i].label) continue;
+          if (!sameGroup(tr.label, dets[i].label)) continue;
+          if (boxSizeJump(tr, dets[i])) continue;
           const last = tr.frames[tr.frames.length - 1];
           const iou = iouOf(last, dets[i]);
           const dc = centerOf(dets[i]);
           const dist = Math.hypot(dc.cx - last.cx, dc.cy - last.cy);
           const pred = predictCenter(tr);
           const distPred = Math.hypot(dc.cx - pred.cx, dc.cy - pred.cy);
-          const predOk = tr.frames.length >= 2 && distPred <= AI_CFG.MATCH_PRED;
-          if (iou >= AI_CFG.MATCH_IOU || dist <= AI_CFG.MATCH_DIST || predOk) {
-            pairs.push({ i, j, cost: (1 - iou) + Math.min(dist, distPred) * 1.2 });
+          const lim = jumpLimit(tr);
+          const predOk = tr.frames.length >= 2 && distPred <= Math.max(AI_CFG.MATCH_PRED, lim);
+          if (iou >= AI_CFG.MATCH_IOU || dist <= Math.min(AI_CFG.MATCH_DIST, lim) || predOk) {
+            const bw = medianTail(tr.frames.map(f => f.w), 4) || dets[i].w;
+            const sizeDiff = Math.min(1, Math.abs(dets[i].w - bw) / Math.max(1e-6, bw));
+            pairs.push({
+              i, j,
+              cost: (1 - iou) * 0.8 + Math.min(dist, distPred) * 1.6 + sizeDiff * 0.8 + (tr.parked ? 0.4 : 0)
+            });
           }
         }
       }
@@ -1447,19 +1803,28 @@
       for (const p of pairs) {
         if (usedDet[p.i] || usedTrack.has(p.j)) continue;
         if (tracks[p.j].done) continue;
+        const pushed = trackPush(tracks[p.j], dets[p.i], t);
+        if (!pushed) continue;
         usedDet[p.i] = true;
         usedTrack.add(p.j);
-        trackPush(tracks[p.j], dets[p.i], t);
+        pushed.label = dets[p.i].label;   // car ↔ truck 로 라벨이 바뀌어도 같은 트랙 유지
       }
 
-      // 매칭되지 않은 감지 = 새 트랙 (동시 추적은 최대 8개)
-      const liveCount = ai.tracks.filter(x => !x.done).length;
+      // 매칭되지 않은 감지 = 새 트랙 (고유 ID 부여)
       for (let i = 0; i < dets.length; i++) {
         if (usedDet[i]) continue;
-        if (ai.tracks.filter(x => !x.done).length >= 8) break;
+        let live = ai.tracks.filter(x => !x.done);
+        if (live.length >= AI_CFG.MAX_LIVE) {
+          // 자리가 없으면 주차/정지 트랙을 먼저 내보냄 (움직이는 차를 놓치지 않게)
+          const parkedTr = live.find(x => x.parked);
+          if (!parkedTr) break;
+          parkedTr.done = true;
+          ai.tracks = ai.tracks.filter(x => x !== parkedTr);
+          live = ai.tracks.filter(x => !x.done);
+        }
         const tr = newTrack(dets[i], t);
         ai.tracks.push(tr);
-        if (liveCount === 0) setAiStatus("lock", "🎯 AI 락온 · " + dets[i].label + " 추적 시작");
+        if (live.length === 0) setAiStatus("lock", "🎯 AI 락온 · " + dets[i].label + " #" + tr.id + " 추적 시작");
       }
 
       // 이번 프레임에 못 본 트랙
@@ -1476,6 +1841,12 @@
       updatePrimary();
     }
 
+    function sameGroup(labelA, labelB) {
+      const a = AI_CFG.CAR_CLASSES.indexOf(labelA) >= 0;
+      const b = AI_CFG.CAR_CLASSES.indexOf(labelB) >= 0;
+      return a === b;
+    }
+
     function updatePrimary() {
       let best = null, bestScore = -1;
       for (const tr of ai.tracks) {
@@ -1483,7 +1854,8 @@
         const f = tr.frames[tr.frames.length - 1];
         // 실제로 '움직이는' 트랙을 우선 — 주차된 차가 큰 박스로 잡혀도 밀리지 않게
         const motion = trackMotion(tr);
-        const score = (motion > 0.02 ? 12 : 0) + tr.frames.filter(x => !x.border).length * 2 + tr.frames.length + f.conf * 3;
+        let score = (motion > 0.02 ? 40 : 0) + tr.frames.filter(x => !x.border).length * 2 + tr.frames.length * 0.5 + f.conf * 3;
+        if (tr.parked) score -= 30;   // 주차/정지 차는 화면 표시만
         if (score > bestScore) { bestScore = score; best = tr; }
       }
       ai.primary = best;
@@ -1501,55 +1873,124 @@
       return maxDx;
     }
 
-    // 트랙 프레임들로 속도 중간 추정 (오버레이 라벨용)
-    function estimateFromFrames(frames, obj, opts) {
-      if (!frames || frames.length < 2) return null;
+    // ── 프레임 → 속도 계산 (v5: 기본 박스 자동 추정 / 📐 4점 원근 보정) ──
+    function centerXOf(f, mw) {
+      return f.clipL ? (f.x + f.w - mw / 2) : f.clipR ? (f.x + mw / 2) : f.cx;
+    }
+
+    // 차의 지면 접지점 = 박스 하단 중앙 (원근 보정의 입력점)
+    function groundPointOf(f, mw) {
+      return { x: centerXOf(f, mw), y: Math.min(1, f.y + f.h) };
+    }
+
+    function baseWidth(frames) {
       const inner = frames.filter(f => !f.border);
       const innerOk = inner.length >= AI_CFG.MIN_INNER;
       const mw = inner.length ? median(inner.map(f => f.w)) : percentile(frames.map(f => f.w), 0.8);
+      return { mw, inner, innerOk, innerCount: inner.length };
+    }
+
+    // 트랙 프레임들로 속도 계산 (오버레이 라벨 + 기록 확정 공용)
+    function measureFrames(frames, obj) {
+      if (!frames || frames.length < 2) return null;
+      const bw = baseWidth(frames);
+      const mw = bw.mw;
       if (!mw || mw <= 0) return null;
-      const cxOf = f => f.clipL ? (f.x + f.w - mw / 2) : f.clipR ? (f.x + mw / 2) : f.cx;
       const first = frames[0], last = frames[frames.length - 1];
-      const dx = Math.abs(cxOf(last) - cxOf(first));
       const dt = (last.t - first.t) / 1000;
       if (dt <= 0) return null;
+
+      // 📐 4점 원근 보정이 켜져 있으면: 지면 접지점을 실제 m 평면으로 투영
+      if (homog.on && homog.H3) {
+        const p0 = homogProject(groundPointOf(first, mw));
+        const p1 = homogProject(groundPointOf(last, mw));
+        const realM = (p0 && p1) ? Math.hypot(p1.x - p0.x, p1.y - p0.y) : NaN;
+        return {
+          kmh: (realM / dt) * 3.6, realM, dx: null, dt, mw,
+          innerCount: bw.innerCount, innerOk: bw.innerOk, metric: "homography",
+          p0, p1
+        };
+      }
+
+      const dx = Math.abs(centerXOf(last, mw) - centerXOf(first, mw));
       const realM = (dx / mw) * obj.len;
-      const kmh = (realM / dt) * 3.6;
-      return { kmh, dx, dt, mw, realM, innerCount: inner.length, innerOk };
+      return {
+        kmh: (realM / dt) * 3.6, realM, dx, dt, mw,
+        innerCount: bw.innerCount, innerOk: bw.innerOk, metric: "width"
+      };
+    }
+
+    function estimateFromFrames(frames, obj) { return measureFrames(frames, obj); }
+
+    // 프레임 사이 순간 속도 목록 — 주차/정지 판정·꼬리 정리에 함께 쓴다
+    function frameSpeeds(frames, obj, mw) {
+      const out = [];
+      for (let i = 1; i < frames.length; i++) {
+        const a = frames[i - 1], b = frames[i];
+        const dt = (b.t - a.t) / 1000;
+        if (dt <= 0.005) continue;
+        let d;
+        if (homog.on && homog.H3) {
+          const p = homogProject(groundPointOf(a, mw));
+          const q = homogProject(groundPointOf(b, mw));
+          d = (p && q) ? Math.hypot(q.x - p.x, q.y - p.y) : NaN;
+        } else {
+          d = (Math.abs(centerXOf(b, mw) - centerXOf(a, mw)) / mw) * obj.len;
+        }
+        if (isFinite(d)) out.push((d / dt) * 3.6);
+      }
+      return out;
+    }
+
+    // 달리던 차 뒤에 주차 차가 이어 붙어 생긴 '멈춘 꼬리' 프레임을 잘라냄
+    function trimStoppedTail(frames) {
+      const fr = frames.slice();
+      if (fr.length < 5) return fr;
+      const steps = [];
+      for (let i = 1; i < fr.length; i++) steps.push(stepOf(fr[i - 1], fr[i]));
+      const moving = steps.filter(s => s > AI_CFG.STOP_EPS);
+      const med = moving.length ? median(moving) : 0;
+      if (!med || med <= AI_CFG.STOP_EPS) return fr;
+      const cut = med * AI_CFG.TRIM_RATIO;
+      while (fr.length > AI_CFG.MIN_FRAMES && steps.length && steps[steps.length - 1] < cut) {
+        steps.pop();
+        fr.pop();
+      }
+      return fr;
     }
 
     function finalizeTrack(tr, reason) {
       if (!tr || tr.done) return;
       tr.done = true;
-      const frames = tr.frames;
       const obj = OBJECT_MAP[tr.objKey] || currentObject();
 
+      const frames = trimStoppedTail(tr.frames);
       const inner = frames.filter(f => !f.border);
       const innerOk = inner.length >= AI_CFG.MIN_INNER;
-      // 기준 폭: 화면 중앙 구간에 온전히 들어온 프레임들의 폭 중앙값, 없으면 상위 p80
-      const mw = inner.length ? median(inner.map(f => f.w)) : percentile(frames.map(f => f.w), 0.8);
-      const cxOf = f => f.clipL ? (f.x + f.w - mw / 2) : f.clipR ? (f.x + mw / 2) : f.cx;
+      const m = measureFrames(frames, obj);
 
       ai.lastResult = {
         frames: frames.length,
         inner: inner.length,
         reason: reason || "",
         obj: obj.name,
-        label: tr.label
+        label: tr.label,
+        id: tr.id,
+        parked: !!tr.parked,
+        metric: m ? m.metric : ""
       };
 
-      if (frames.length < AI_CFG.MIN_FRAMES || !mw) {
+      if (frames.length < AI_CFG.MIN_FRAMES || !m) {
         ai.lastResult.reason = "too few frames " + frames.length;
         return;   // 너무 짧은 순간 튐 — 조용히 버림
       }
 
       const first = frames[0], last = frames[frames.length - 1];
-      const dx = Math.abs(cxOf(last) - cxOf(first));
-      const dt = (last.t - first.t) / 1000;
+      const mw = m.mw, dx = m.dx, dt = m.dt, realM = m.realM;
       const cv = innerOk ? cvOf(inner.map(f => f.w)) : 0;
       const mh = median(frames.map(f => f.h));
       const conf = percentile(frames.map(f => f.conf), 0.5);
-      const realM = (dx / mw) * obj.len;
+      const kmh = m.kmh;
 
       ai.lastResult.dx = dx;
       ai.lastResult.dt = dt;
@@ -1557,9 +1998,23 @@
       ai.lastResult.realM = realM;
       ai.lastResult.cv = cv;
 
+      // ── 주차/정지 차량은 기록하지 않음 ──
+      //   · 총 이동이 차량 폭(길이)의 20% 미만  · 유효 속도 중앙값 3 km/h 미만
+      const speeds = frameSpeeds(frames, obj, mw);
+      const medKmh = speeds.length ? median(speeds) : 0;
+      ai.lastResult.medKmh = medKmh;
+      const movedEnough = m.metric === "homography"
+        ? realM >= obj.len * AI_CFG.MIN_TRAVEL_W
+        : (dx >= mw * AI_CFG.MIN_TRAVEL_W);
+      if (tr.parked || !movedEnough || medKmh < AI_CFG.PARKED_KMH) {
+        ai.lastResult.reason = "parked/stopped (이동 " + realM.toFixed(2) + " m · 중앙 " +
+          medKmh.toFixed(1) + " km/h · " + (tr.parked ? "주차/정지 트랙" : "정지 차량") + ")";
+        return;
+      }
+
       // 이동이 거의 없는 트랙(정지·노이즈)은 기록하지 않고 조용히 버림
-      if (dx < AI_CFG.MIN_DX || realM < obj.len * AI_CFG.MIN_MOVE_LEN || dt < AI_CFG.MIN_DT) {
-        ai.lastResult.reason = "moved too little dx=" + dx.toFixed(3) + " realM=" + realM.toFixed(2);
+      if (dt < AI_CFG.MIN_DT || realM < obj.len * AI_CFG.MIN_MOVE_LEN) {
+        ai.lastResult.reason = "moved too little dx=" + (dx === null ? "-" : dx.toFixed(3)) + " realM=" + realM.toFixed(2);
         return;
       }
 
@@ -1575,40 +2030,52 @@
         return;
       }
 
-      const kmh = (realM / dt) * 3.6;
       const maxKmh = obj.road ? AI_CFG.MAX_KMH_ROAD : AI_CFG.MAX_KMH_BALL;
       if (!isFinite(kmh) || kmh < 1 || kmh > maxKmh) {
-        ai.lastResult.reason = "out of range " + kmh.toFixed(1);
-        rejectStatus("속도 범위 밖 " + kmh.toFixed(0) + " km/h · 기록 안 함");
+        ai.lastResult.reason = "out of range " + (isFinite(kmh) ? kmh.toFixed(1) : kmh);
+        rejectStatus("속도 범위 밖 · 기록 안 함");
         return;
       }
 
+      // ── 등급 — 중앙 완전 프레임이 0개면 기준 폭을 믿을 수 없어 B 대신 C ──
       let grade = "C";
-      if (frames.length >= 8 && innerOk && cv <= 0.15) grade = "A";
-      else if (frames.length >= 5 && cv <= 0.30) grade = "B";
+      let gradeNote = "";
+      if (!innerOk) {
+        grade = "C";
+        gradeNote = "화면 잘림 · 중앙 프레임 " + inner.length + "개";
+      } else if (frames.length >= 8 && cv <= 0.15) {
+        grade = "A";
+      } else if (frames.length >= 5 && cv <= 0.30) {
+        grade = "B";
+      }
 
       const dirTxt = last.cx > first.cx ? "좌 → 우" : "우 → 좌";
       ai.holdUntil = performance.now() + 2500;
       ai.lastGrade = grade;
       ai.lastResult.kmh = kmh;
       ai.lastResult.grade = grade;
+      ai.lastResult.gradeNote = gradeNote;
 
       addLog({
         kmh,
         dir: obj.emoji + " " + obj.name + " · " + dirTxt,
-        tag: "AI 자동 추적",
+        tag: "AI 자동 추적 #" + tr.id,
         grade,
-        detail: "AI " + frames.length + "프레임 · 신뢰도 " + (conf * 100).toFixed(0) + "% · 폭 변동 " +
-          (innerOk ? (cv * 100).toFixed(0) + "%" : "--") + " · 이동 " + realM.toFixed(1) + " m",
+        detail: "AI #" + tr.id + " · " + frames.length + "프레임 · 신뢰도 " + (conf * 100).toFixed(0) + "% · 폭 변동 " +
+          (innerOk ? (cv * 100).toFixed(0) + "%" : "--") + " · 이동 " + realM.toFixed(1) + " m" +
+          (m.metric === "homography" ? " · 📐4점 보정" : "") +
+          (gradeNote ? " · " + gradeNote : ""),
         tStr: nowStr(),
         method: "ai",
         obj: obj.name,
         frames: frames.length,
         cv,
         medianW: mw,
-        label: tr.label
+        label: tr.label,
+        trackId: tr.id,
+        metric: m.metric
       });
-      setStatus("live", "측정 완료 · " + grade + "등급 " + kmh.toFixed(1) + " km/h");
+      setStatus("live", "측정 완료 · #" + tr.id + " " + grade + "등급 " + kmh.toFixed(1) + " km/h");
     }
 
     // 카메라·모드 전환 시 남은 트랙 마감
@@ -1695,21 +2162,29 @@
       const tracks = ai.tracks.filter(tr => !tr.done);
       if (!tracks.length) return;
 
-      // 보조 트랙 — 얇은 박스
+      // 보조 트랙 — 얇은 박스 + 고유 ID. 주차/정지는 흐리게 표시
       for (const tr of tracks) {
         if (tr === ai.primary) continue;
         const f = tr.frames[tr.frames.length - 1];
         const b = boxToCanvas(f);
+        const objT = OBJECT_MAP[tr.objKey] || currentObject();
+        const est = tr.parked ? null : estimateFromFrames(tr.frames, objT);
+        const parked = tr.parked;
         ctx.save();
-        ctx.strokeStyle = "rgba(34,197,94,0.45)";
+        ctx.strokeStyle = parked ? "rgba(148,163,184,0.45)" : "rgba(34,197,94,0.55)";
         ctx.lineWidth = 1.5;
+        if (parked) ctx.setLineDash([5, 4]);
         ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.setLineDash([]);
         ctx.restore();
 
+        let label = (parked ? "정지" : tr.label) + " #" + tr.id;
+        if (!parked) label += " " + Math.round(f.conf * 100) + "%";
+        if (est && isFinite(est.kmh) && est.kmh >= 1) label += " · " + Math.round(est.kmh) + " km/h";
         ctx.save();
         ctx.font = "bold 11px -apple-system, sans-serif";
-        ctx.fillStyle = "rgba(34,197,94,0.85)";
-        ctx.fillText(tr.label + " " + Math.round(f.conf * 100) + "%", Math.max(2, b.x), Math.max(12, b.y - 4));
+        ctx.fillStyle = parked ? "rgba(148,163,184,0.85)" : "rgba(34,197,94,0.9)";
+        ctx.fillText(label, Math.max(2, b.x), Math.max(12, b.y - 4));
         ctx.restore();
       }
 
@@ -1747,9 +2222,9 @@
       // 타겟팅 박스
       const pad = Math.max(4, Math.min(16, b.w * 0.12));
       ctx.save();
-      ctx.strokeStyle = "#22c55e";
+      ctx.strokeStyle = tr.parked ? "rgba(148,163,184,0.75)" : "#22c55e";
       ctx.lineWidth = 3;
-      ctx.shadowColor = "rgba(34,197,94,0.85)";
+      ctx.shadowColor = tr.parked ? "rgba(148,163,184,0.5)" : "rgba(34,197,94,0.85)";
       ctx.shadowBlur = 10;
       ctx.strokeRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2);
       const cx1 = b.x - pad, cy1 = b.y - pad, cx2 = b.x + b.w + pad, cy2 = b.y + b.h + pad;
@@ -1763,19 +2238,82 @@
       ctx.stroke();
       ctx.restore();
 
-      // 라벨 — car 89% · 추정 42 km/h
+      // 라벨 — car #2 89% · 추정 42 km/h  (+ 📐 표시는 보정 사용 중일 때)
       const est = estimateFromFrames(tr.frames, obj);
-      const label = tr.label + " " + Math.round(f.conf * 100) + "%" +
-        (est && isFinite(est.kmh) ? " · 추정 " + Math.round(est.kmh) + " km/h" : "");
+      const label = (tr.parked ? "정지" : tr.label) + " #" + tr.id + " " + Math.round(f.conf * 100) + "%" +
+        (!tr.parked && est && isFinite(est.kmh) && est.kmh >= 1 ? " · " + Math.round(est.kmh) + " km/h" : "") +
+        (!tr.parked && est && est.metric === "homography" ? " 📐" : "") +
+        (tr.parked ? " · 기록 안 함" : "");
       ctx.save();
       ctx.font = "bold 14px -apple-system, sans-serif";
       const tw = ctx.measureText(label).width;
       const lx = Math.min(canvas.width - tw - 16, Math.max(4, b.x - pad));
       const ly = Math.max(20, b.y - pad - 8);
-      ctx.fillStyle = "rgba(34,197,94,0.92)";
+      ctx.fillStyle = tr.parked ? "rgba(148,163,184,0.9)" : "rgba(34,197,94,0.92)";
       ctx.fillRect(lx, ly - 15, tw + 12, 20);
-      ctx.fillStyle = "#04220f";
+      ctx.fillStyle = tr.parked ? "#0b1117" : "#04220f";
       ctx.fillText(label, lx + 6, ly);
+      ctx.restore();
+    }
+
+    function drawHomogOverlay() {
+      if (!homog.pts.length && !homog.on) return;
+      const W = canvas.width, H = canvas.height;
+      const pts = homog.pts.map(p => ({ x: p.x * W, y: p.y * H }));
+      ctx.save();
+      if (pts.length >= 2) {
+        ctx.strokeStyle = homog.on ? "rgba(34,211,238,1)" : "rgba(34,211,238,0.75)";
+        ctx.lineWidth = homog.on ? 3 : 2;
+        ctx.setLineDash(homog.on ? [] : [8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        if (pts.length === 4) ctx.closePath();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (homog.on && pts.length === 4) {
+          ctx.fillStyle = "rgba(34,211,238,0.12)";
+          ctx.fill();
+          // 1 m 격자 — 보정이 맞는지 눈으로 확인
+          ctx.strokeStyle = "rgba(34,211,238,0.28)";
+          ctx.lineWidth = 1;
+          const steps = 4;
+          for (let k = 1; k < steps; k++) {
+            const t = k / steps;
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x + (pts[1].x - pts[0].x) * t, pts[0].y + (pts[1].y - pts[0].y) * t);
+            ctx.lineTo(pts[3].x + (pts[2].x - pts[3].x) * t, pts[3].y + (pts[2].y - pts[3].y) * t);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x + (pts[3].x - pts[0].x) * t, pts[0].y + (pts[3].y - pts[0].y) * t);
+            ctx.lineTo(pts[1].x + (pts[2].x - pts[1].x) * t, pts[1].y + (pts[2].y - pts[1].y) * t);
+            ctx.stroke();
+          }
+        }
+      }
+      pts.forEach((p, i) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(8,47,73,0.9)";
+        ctx.fill();
+        ctx.strokeStyle = "#22d3ee";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = "#e0f2fe";
+        ctx.font = "bold 11px -apple-system, sans-serif";
+        ctx.fillText(String(i + 1), p.x - 3, p.y + 4);
+      });
+      if (homog.on) {
+        const lbl = "📐 " + homog.w.toFixed(2) + " × " + homog.h.toFixed(2) + " m";
+        ctx.font = "bold 13px -apple-system, sans-serif";
+        const tw = ctx.measureText(lbl).width;
+        const lx = Math.min(W - tw - 16, Math.max(4, pts[0].x + 8));
+        const ly = Math.max(24, pts[0].y + 8);
+        ctx.fillStyle = "rgba(8,47,73,0.85)";
+        ctx.fillRect(lx, ly - 15, tw + 12, 21);
+        ctx.fillStyle = "#67e8f9";
+        ctx.fillText(lbl, lx + 6, ly);
+      }
       ctx.restore();
     }
 
@@ -1852,7 +2390,7 @@
         const roadTop = H * 0.55;
         const roadH = H * 0.32;
         const bw = sim.drawnW;
-        const carH = bw * (o.kind === "suv" ? 0.46 : o.kind === "compact" ? 0.34 : 0.4);
+        const carH = bw * (o.kind === "suv" ? 0.46 : o.kind === "van" ? 0.44 : o.kind === "compact" ? 0.34 : 0.4);
         const carY = roadTop + roadH * 0.5 - carH;
         return { x, y: carY, w: bw, h: carH };
       }
@@ -2084,6 +2622,7 @@
           runInference();
         }
         drawAiOverlay();
+        drawHomogOverlay();
       } else {
         // 기준선 모드 — 그레이 변환 후 픽셀 차분
         offCtx.drawImage(canvas, 0, 0, BW, BH);
@@ -2317,7 +2856,7 @@
 
     // 검증용 상태 노출
     window.speedgunDebug = () => ({
-      version: "v4",
+      version: "v5",
       method,
       mode,
       objectKey,
@@ -2337,16 +2876,46 @@
       tracks: ai.tracks.filter(t => !t.done).length,
       primaryFrames: ai.primary ? ai.primary.frames.length : 0,
       primaryLabel: ai.primary ? ai.primary.label : "",
+      trackList: ai.tracks.filter(t => !t.done).map(t => ({
+        id: t.id, label: t.label, frames: t.frames.length, parked: !!t.parked,
+        kmh: (() => { const e = estimateFromFrames(t.frames, OBJECT_MAP[t.objKey] || currentObject()); return e && isFinite(e.kmh) ? Math.round(e.kmh * 10) / 10 : null; })()
+      })),
+      homog: {
+        on: homog.on, picking: homog.picking, pts: homog.pts,
+        w: homog.w, h: homog.h, err: homog.err, hasH: !!homog.H3
+      },
       lastResult: ai.lastResult,
       logs: logs.slice(0, 6),
       distance: Number(distanceInput.value),
       metrics: lastMetrics
     });
 
+    // 4점 보정을 스크립트로 설정·검증할 수 있게 노출
+    window.speedgunCalib = {
+      start: () => { homogStartBtn.click(); return homog.picking; },
+      setPoints: (pts) => {
+        homog.pts = (pts || []).slice(0, 4).map(p => ({ x: Number(p.x), y: Number(p.y) }));
+        homog.picking = false;
+        homogSyncUI();
+        return homog.pts.length;
+      },
+      apply: (w, h) => {
+        if (w != null) homogWInput.value = String(w);
+        if (h != null) homogHInput.value = String(h);
+        return homogApply(true);
+      },
+      reset: () => { homogReset(); return true; },
+      project: (x, y) => homogProject({ x, y }),
+      matrix: () => homog.H3,
+      on: () => homog.on
+    };
+
     // ══════════════ 시작 ══════════════
     setupBuffers();
     loadCameras("");
     renderMethod();
+    renderHomogPresets();
+    homogSyncUI();
     applyDistance(10);
 
     (function bootScreen() {
@@ -2355,7 +2924,7 @@
       ctx.fillStyle = "#2b3a4d";
       ctx.font = "bold 26px -apple-system, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("🤖 AI 자동 추적 v4 — 거리 입력 없이 측정", canvas.width / 2, canvas.height / 2 - 10);
+      ctx.fillText("🤖 AI 자동 추적 v5 — 여러 차를 동시에 추적합니다", canvas.width / 2, canvas.height / 2 - 10);
       ctx.font = "16px -apple-system, sans-serif";
       ctx.fillStyle = "#40546b";
       ctx.fillText("대상(승용차 · 야구공 등)을 고르고 카메라를 켜세요", canvas.width / 2, canvas.height / 2 + 26);
