@@ -1182,6 +1182,22 @@
       if (tr.parked) {
         while (frames.length > AI_CFG.PARKED_KEEP) frames.shift();
       }
+      // (v6) 달리던 트랙이 멈추면(차가 빠지고 배경에 템플릿이 붙음) 그 자리에서 마감 —
+      //      뒷부분의 정지 꼬리는 trimStoppedTail 이 잘라 낸다.
+      if (!tr.parked && frames.length >= AI_CFG.PARKED_FRAMES) {
+        const tail = frames.slice(-AI_CFG.PARKED_FRAMES);
+        const spanMs = tail[tail.length - 1].t - tail[0].t;
+        let maxD = 0;
+        for (const f of tail) {
+          const d = Math.hypot(f.cx - tail[0].cx, f.cy - tail[0].cy);
+          if (d > maxD) maxD = d;
+        }
+        if (spanMs >= AI_CFG.PARKED_MIN_MS && maxD <= AI_CFG.PARKED_MOTION &&
+            trackMotion(tr) > AI_CFG.PARKED_MOTION * 3) {
+          finalizeTrack(tr, "stopped");
+          return null;
+        }
+      }
       if (frames.length > AI_CFG.MAX_FRAMES) frames.shift();
       if (frames.length >= AI_CFG.MAX_FRAMES) { finalizeTrack(tr, "cap"); return null; }
       return frames[frames.length - 1];
@@ -2108,7 +2124,11 @@
         const d = Math.hypot(f.cx - tail[0].cx, f.cy - tail[0].cy);
         if (d > maxD) maxD = d;
       }
-      return maxD <= AI_CFG.PARKED_MOTION;
+      if (maxD > AI_CFG.PARKED_MOTION) return false;
+      // (v6) 앞에서 분명히 달렸던 트랙은 '주차 차'가 아니라 차가 빠지고 배경에
+      //      템플릿이 붙은 것이다 — 정지 차로 지우지 않고 그 자리에서 마감하게 둔다
+      if (trackMotion(tr) > AI_CFG.PARKED_MOTION * 3) return false;
+      return true;
     }
 
     // 등속 예측 — 빠른 물체는 프레임 간 이동이 커서 직전 위치만으로는 놓칩니다.
@@ -2249,7 +2269,7 @@
     }
 
     // (v6) AI 앵커 보정 — 템플릿 추적이 이미 더 새 프레임을 가지고 있을 때
-    //      박스 크기(자)는 조금씩, 위치는 마지막 프레임을 2% 이내로만 밀어 급격한 점프를 막는다.
+    //      박스 크기(자)는 조금씩, 위치는 '트랙이 스스로 움직이는 속도' 만큼만 밀어 급격한 점프를 막는다.
     function anchorUpdate(tr, det, t) {
       const frames = tr.frames;
       if (!frames.length) return tr;
@@ -2261,7 +2281,8 @@
       let dx = (det.x + det.w / 2) - last.cx;
       let dy = (det.y + det.h / 2) - last.cy;
       const d = Math.hypot(dx, dy);
-      const lim = 0.02;                       // 화면 폭의 2%를 넘게 밀지 않는다
+      // 보정 상한: 기본 2%(화면 폭) + 트랙 최근 이동의 1.6배까지 — 빠른 차를 뒤처지게 두지 않는다
+      const lim = Math.max(0.02, Math.min(0.12, trackSpeedStep(tr) * 1.6));
       if (d > lim) { dx = dx / d * lim; dy = dy / d * lim; }
       const mvx = dx * HYB.POS_SMOOTH;
       const mvy = dy * HYB.POS_SMOOTH;
