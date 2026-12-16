@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>웹캠 스피드건 v5 · AI 자동 추적</title>
+  <title>웹캠 스피드건 v5.1 · AI 자동 추적</title>
   <meta name="app-version" content="5" />
   <style>
     :root {
@@ -533,7 +533,7 @@
 <body>
   <div class="container">
     <div class="card">
-      <h1>📷 웹캠 스피드건 <span class="ver">v5</span></h1>
+      <h1>📷 웹캠 스피드건 <span class="ver">v5.1</span></h1>
       <p class="sub" id="subText">
         <span id="subLead">브라우저 안에서 <strong>AI가 차·트럭·버스·공을 직접 인식</strong>해 따라가며 속도를 계산합니다. 거리 입력은 필요 없습니다.</span>
         <span class="tip" id="autoTip">💡 휴대폰을 거치대에 고정하고, 대상이 화면을 <b>왼쪽→오른쪽(또는 반대)</b>으로 지나가게 찍어 주세요.<br>💡 여러 차가 지나가도 <b>#1 · #2</b>로 따로 추적해 각각 기록합니다. 주차/정지 차는 <b>정지 #n</b>으로만 표시되고 기록되지 않습니다.</span>
@@ -548,7 +548,7 @@
 
       <div class="mode-toggle method-toggle" role="group" aria-label="측정 방식 선택">
         <button class="mode-btn active" id="methodAiBtn" type="button" aria-pressed="true">
-          🤖 AI 자동 추적<small>v5 · 멀티 추적</small>
+          🤖 AI 자동 추적<small>v5.1 · 멀티 추적</small>
         </button>
         <button class="mode-btn" id="methodLinesBtn" type="button" aria-pressed="false">
           📏 기준선 통과<small>A↔B</small>
@@ -802,6 +802,13 @@
       JUMP_MAX: 0.30,           // 고속 트랙에 허용하는 중심 점프 상한
       JUMP_SPEED_MULT: 2.2,     // 프레임당 이동의 몇 배까지 점프로 봐줄지
       MAX_SIZE_JUMP: 0.35,      // 박스 폭·높이가 35% 이상 급변하면 다른 물체로 분리
+      MERGE_HOLD_MS: 400,       // (v5.1) 합쳐짐·폭 급변 프레임을 트랙에서 보류하는 최대 시간
+      MERGE_HOLD_FRAMES: 5,     // (v5.1) 보류 최대 프레임 수 (4~5)
+      MERGE_POS_TOL: 0.20,      // (v5.1) 보류 판단 시 예상 위치 허용 오차(화면 폭 대비)
+      REVERSE_MIN_KMH: 5,       // (v5.1) 이보다 느린 트랙은 중심 흔들림으로 방향 반전 처리하지 않음
+      REVERSE_MIN_STEP: 0.015,  // (v5.1) 최근 프레임 이동이 이보다 작으면 손떨림(정지)으로 봄
+      SHORT_HINT_MS: 2600,      // (v5.1) 짧은 트랙 안내를 띄워 두는 시간
+      SHORT_HINT_GAP_MS: 6000,  // (v5.1) 짧은 트랙 안내 재표시 최소 간격
       MAX_LIVE: 8,              // 동시 추적 트랙 수
       PARKED_FRAMES: 6,         // 이만큼 프레임 동안
       PARKED_MOTION: 0.006,     // 화면 폭의 0.6% 이상 안 움직이면 주차/정지
@@ -1658,7 +1665,11 @@
         missed: 0,
         parked: false,
         lastT: t,
-        done: false
+        done: false,
+        holdFrames: 0,      // (v5.1) 연속 보류 중인 프레임 수
+        holdStart: 0,       // (v5.1) 보류 시작 시각
+        holdLastDet: null,  // (v5.1) 보류시킨 마지막 감지(표시용)
+        heldTotal: 0        // (v5.1) 이 트랙에서 보류한 총 프레임 수
       };
       return tr;
     }
@@ -1699,6 +1710,19 @@
       return Math.max(AI_CFG.JUMP_MIN, Math.min(AI_CFG.JUMP_MAX, v * AI_CFG.JUMP_SPEED_MULT + 0.05));
     }
 
+    // (v5.1) 방향이 뒤집혔을 때 정말 새 트랙으로 끊어야 하는지 — 정지·저속의 1~2px 흔들림은 제외
+    function reverseWorthCutting(tr) {
+      if (tr.parked) return false;
+      const fr = tr.frames, n = fr.length;
+      let maxStep = 0;
+      for (let i = Math.max(1, n - 4); i < n; i++) {
+        const d = stepOf(fr[i - 1], fr[i]);
+        if (d > maxStep) maxStep = d;
+      }
+      if (maxStep < AI_CFG.REVERSE_MIN_STEP) return false;   // 화면의 1.5% 미만 = 손떨림
+      return recentKmh(tr) >= AI_CFG.REVERSE_MIN_KMH;
+    }
+
     // 화면에 계속 서 있는 차 — 주차/정지
     function isParked(tr) {
       const fr = tr.frames;
@@ -1713,18 +1737,68 @@
     }
 
     // 등속 예측 — 빠른 물체는 프레임 간 이동이 커서 직전 위치만으로는 놓칩니다.
-    // 놓친 프레임이 있으면 그만큼 더 나아간 위치로 예측합니다 (같은 차로 옮겨 타기 방지).
+    // 놓친 프레임·보류 프레임이 있으면 그만큼 더 나아간 위치로 예측합니다 (같은 차로 옮겨 타기 방지).
     function predictCenter(tr) {
       const fr = tr.frames;
       const n = fr.length;
       const b = fr[n - 1];
       if (n < 2) return { cx: b.cx, cy: b.cy };
       const a = fr[n - 2];
-      const k = 1 + Math.max(0, tr.missed || 0);
+      const k = 1 + Math.max(0, tr.missed || 0) + Math.max(0, tr.holdFrames || 0);
       return { cx: b.cx + (b.cx - a.cx) * k, cy: b.cy + (b.cy - a.cy) * k };
     }
 
-    function trackPush(tr, det, t) {
+    // (v5.1) 최근 실제 이동 속도(km/h) — 방향 반전(reverse) 판단을 저속·정지에서 빼기 위해
+    function recentKmh(tr) {
+      const fr = tr.frames;
+      const n = fr.length;
+      if (n < 2) return 0;
+      const a = fr[Math.max(0, n - 3)], b = fr[n - 1];
+      const dtS = Math.max(0.001, (b.t - a.t) / 1000);
+      const step = stepOf(a, b);
+      const mw = medianTail(fr.map(f => f.w), 4) || b.w;
+      const len = (OBJECT_MAP[tr.objKey] || currentObject()).len;
+      const meters = step / Math.max(1e-6, mw) * len;
+      return meters / dtS * 3.6;
+    }
+
+    // (v5.1) 합쳐짐/폭 급변 프레임 보류 판정
+    //   박스 폭·높이만 급변했고 위치·방향은 그대로 이어지면 = 두 차가 한 박스로 합쳐진 프레임.
+    //   서 있는 차 쪽으로 붙는 경우와 위치가 크게 점프하는 ID 스위칭은 보류하지 않습니다.
+    function mergeHoldable(tr, det, t) {
+      if (!tr.frames.length) return false;
+      if (tr.parked || isParked(tr)) return false;
+      if ((tr.holdFrames || 0) >= AI_CFG.MERGE_HOLD_FRAMES) return false;
+      if (tr.holdStart && (t - tr.holdStart) > AI_CFG.MERGE_HOLD_MS) return false;
+      const pred = predictCenter(tr);
+      const dc = centerOf(det);
+      const distPred = Math.hypot(dc.cx - pred.cx, dc.cy - pred.cy);
+      const lim = Math.max(AI_CFG.MERGE_POS_TOL, jumpLimit(tr) * 2.0);
+      if (distPred > lim) return false;               // 위치가 크게 점프 = 다른 차
+      const fr = tr.frames, n = fr.length;
+      if (n >= 2) {
+        const dxTrack = fr[n - 1].cx - fr[n - 2].cx;
+        const dxNew = dc.cx - fr[n - 1].cx;
+        if (Math.abs(dxTrack) > AI_CFG.STOP_EPS && Math.abs(dxNew) > AI_CFG.STOP_EPS &&
+            dxTrack * dxNew < 0 && distPred > AI_CFG.MERGE_POS_TOL * 0.6) return false;  // 진행 방향과 반대
+      }
+      return true;
+    }
+
+    // (v5.1) 보류 프레임 등록 — 트랙은 살려 두고 이 프레임은 속도 계산·기록에서 건너뜁니다.
+    function trackHold(tr, det, t) {
+      if (!tr.holdStart) tr.holdStart = t;
+      tr.holdFrames = (tr.holdFrames || 0) + 1;
+      tr.heldTotal = (tr.heldTotal || 0) + 1;
+      tr.holdLastDet = makeFrame(det, t);
+      tr.lastT = t;      // 보류 중에는 시간만 앞으로 (놓친 프레임으로 세지 않음)
+      tr.missed = 0;
+      return tr;
+    }
+
+    function trackPush(tr, det, t, hold) {
+      // (v5.1) 합쳐짐/폭 급변 프레임 → 트랙을 끊지 않고 보류만
+      if (hold) return trackHold(tr, det, t);
       const f = makeFrame(det, t);
       const frames = tr.frames;
       const pred = predictCenter(tr);
@@ -1749,7 +1823,8 @@
       }
 
       // ③ 방향이 뚜렷하게 뒤집히면 새 트랙으로
-      if (frames.length >= 3) {
+      //    (v5.1) 정지·저속(< 5 km/h) 트랙은 1~2px 중심 흔들림으로 끊지 않습니다.
+      if (frames.length >= 3 && reverseWorthCutting(tr)) {
         const a = frames[frames.length - 3];
         const b = frames[frames.length - 2];
         const prevDx = b.cx - a.cx;
@@ -1769,6 +1844,11 @@
           return null;
         }
       }
+
+      // 정상 크기 프레임이 돌아오면 보류 해제 — 같은 트랙으로 이어 붙입니다.
+      tr.holdFrames = 0;
+      tr.holdStart = 0;
+      tr.holdLastDet = null;
 
       frames.push(f);
       tr.lastT = t;
@@ -1795,7 +1875,19 @@
         for (let j = 0; j < tracks.length; j++) {
           const tr = tracks[j];
           if (!sameGroup(tr.label, dets[i].label)) continue;
-          if (boxSizeJump(tr, dets[i])) continue;
+          // (v5.1) 크기가 급변해도 위치·방향이 이어지면 '일시 병합/변형'으로 보고 보류 후보로
+          const sizeJump = boxSizeJump(tr, dets[i]);
+          const holdOk = sizeJump ? mergeHoldable(tr, dets[i], t) : false;
+          if (sizeJump && !holdOk) continue;
+          if (holdOk) {
+            const dc0 = centerOf(dets[i]);
+            const pl = predictCenter(tr);
+            pairs.push({
+              i, j, hold: true,
+              cost: 1.2 + Math.hypot(dc0.cx - pl.cx, dc0.cy - pl.cy)
+            });
+            continue;
+          }
           const last = tr.frames[tr.frames.length - 1];
           const iou = iouOf(last, dets[i]);
           const dc = centerOf(dets[i]);
@@ -1818,7 +1910,7 @@
       for (const p of pairs) {
         if (usedDet[p.i] || usedTrack.has(p.j)) continue;
         if (tracks[p.j].done) continue;
-        const pushed = trackPush(tracks[p.j], dets[p.i], t);
+        const pushed = trackPush(tracks[p.j], dets[p.i], t, p.hold);
         if (!pushed) continue;
         usedDet[p.i] = true;
         usedTrack.add(p.j);
@@ -1846,6 +1938,12 @@
       for (const tr of ai.tracks) {
         if (tr.done) continue;
         if (tr.lastT !== t) {
+          // (v5.1) 보류 한도를 넘겼는데 정상 크기 프레임이 안 돌아옴 → 그때 마감
+          if ((tr.holdFrames || 0) > 0 &&
+              (tr.holdFrames >= AI_CFG.MERGE_HOLD_FRAMES || (t - tr.holdStart) > AI_CFG.MERGE_HOLD_MS)) {
+            finalizeTrack(tr, "merge");
+            continue;
+          }
           tr.missed++;
           if (tr.missed >= AI_CFG.LOST_LIMIT) finalizeTrack(tr, "lost");
         }
@@ -1995,8 +2093,11 @@
         metric: m ? m.metric : ""
       };
 
+      ai.lastResult.held = tr.heldTotal || 0;
       if (frames.length < AI_CFG.MIN_FRAMES || !m) {
         ai.lastResult.reason = "too few frames " + frames.length;
+        // (v5.1) 최소 프레임을 못 채우고 끊기면 더 멀리서 찍어 달라는 안내를 잠깐 표시
+        shortTrackHint(frames.length, obj, reason);
         return;   // 너무 짧은 순간 튐 — 조용히 버림
       }
 
@@ -2079,6 +2180,7 @@
         detail: "AI #" + tr.id + " · " + frames.length + "프레임 · 신뢰도 " + (conf * 100).toFixed(0) + "% · 폭 변동 " +
           (innerOk ? (cv * 100).toFixed(0) + "%" : "--") + " · 이동 " + realM.toFixed(1) + " m" +
           (m.metric === "homography" ? " · 📐4점 보정" : "") +
+          (tr.heldTotal ? " · 병합 보류 " + tr.heldTotal + "프레임" : "") +
           (gradeNote ? " · " + gradeNote : ""),
         tStr: nowStr(),
         method: "ai",
@@ -2091,6 +2193,18 @@
         metric: m.metric
       });
       setStatus("live", "측정 완료 · #" + tr.id + " " + grade + "등급 " + kmh.toFixed(1) + " km/h");
+    }
+
+    // (v5.1) 짧은 트랙 안내 — 너무 가까이(화면에 꽉 차게) 찍어 4프레임을 못 채울 때
+    function shortTrackHint(frameCount, obj, reason) {
+      if (reason === "flush") return;
+      if (!obj || !obj.road) return;
+      const now = performance.now();
+      if (now < (ai.hintCooldown || 0)) return;
+      ai.hintCooldown = now + AI_CFG.SHORT_HINT_GAP_MS;
+      ai.holdUntil = now + AI_CFG.SHORT_HINT_MS;
+      ai.lastHint = { frames: frameCount, at: now, reason: reason || "" };
+      setStatus("arm", "📏 조금 더 멀리서(또는 가로로) 찍어 주세요 · " + frameCount + "프레임만 잡혀 기록 못 함");
     }
 
     // 카메라·모드 전환 시 남은 트랙 마감
@@ -2871,7 +2985,7 @@
 
     // 검증용 상태 노출
     window.speedgunDebug = () => ({
-      version: "v5",
+      version: "v5.1",
       method,
       mode,
       objectKey,
@@ -2939,7 +3053,7 @@
       ctx.fillStyle = "#2b3a4d";
       ctx.font = "bold 26px -apple-system, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("🤖 AI 자동 추적 v5 — 여러 차를 동시에 추적합니다", canvas.width / 2, canvas.height / 2 - 10);
+      ctx.fillText("🤖 AI 자동 추적 v5.1 — 여러 차를 동시에 추적합니다", canvas.width / 2, canvas.height / 2 - 10);
       ctx.font = "16px -apple-system, sans-serif";
       ctx.fillStyle = "#40546b";
       ctx.fillText("대상(승용차 · 야구공 등)을 고르고 카메라를 켜세요", canvas.width / 2, canvas.height / 2 + 26);
