@@ -924,9 +924,11 @@
       BG_Y0: 0.02,           // 전역 이동 추정 띄(먼 배경)
       BG_Y1: 0.17,
       BG_X0: 0.28,           // 좌상단 상태 표시줄은 빼고 본다
-      BG_MAX_DX: 12,         // 보정 상한(트래킹 px) — 과보정 방지
-      BG_MAX_DY: 9,
-      BG_MAX_ABS: 26,        // 최적 SAD가 이보다 나쁘면 보정하지 않음(0~255) — 보간으로 재샘플되므로 여유를 둔다
+      BG_MAX_DX: 8,          // 한 프레임 보정 상한(트래킹 px) — 과보정 방지
+      BG_MAX_DY: 6,
+      BG_MAX_STEP: 5,        // 누적에 반영하는 프레임당 최대 이동(화면 폭의 2.6%)
+      BG_MED: 5,             // 최근 5프레임 중앙값만 반영 — 반복 무뉘에 속은 한 프레임을 걸러낸다
+      BG_MAX_ABS: 14,        // 최적 SAD가 이보다 나쁘면 보정하지 않음(0~255)
       BG_MIN_GRAD: 22,       // (표본점) 이보다 경계가 강한 곳만 쓴다 — 평평한 하는 이동을 못 가린다
       BG_MAX_PTS: 160,       // 표본점 상한
       BG_MIN_GAIN: 0.50,     // 제자리(0,0) 대비 이만큼 좋아야 신뢰 — 작은 이동(서브픽셀)도 잡되,
@@ -944,6 +946,7 @@
       prev: null,
       bg: { dx: 0, dy: 0, conf: 0, ok: false },
       bgCumX: 0, bgCumY: 0,  // 카메라 이동 누적(트래킹 px) — 기록에서 빼는 값
+      bgHist: [],            // 최근 전역 이동 표본(중앙값 필터용)
       steps: 0, fps: 0,
       lastStepAt: 0, lastHudAt: 0,
       tmplFrames: 0, bgHits: 0, dupFrames: 0, gatedDets: 0
@@ -952,6 +955,7 @@
     function resetHybrid() {
       hyb.prev = null;
       hyb.bg = { dx: 0, dy: 0, conf: 0, ok: false };
+      hyb.bgHist = [];
       hyb.bgCumX = 0; hyb.bgCumY = 0;
       hyb.steps = 0; hyb.fps = 0; hyb.lastStepAt = 0;
       hyb.tmplFrames = 0; hyb.bgHits = 0; hyb.dupFrames = 0; hyb.gatedDets = 0;
@@ -1200,9 +1204,14 @@
       if (hyb.prev) {
         const bg = hybGlobalShift(hyb.prev, g, W, H);
         hyb.bg = bg;
-        if (bg.ok) {
-          hyb.bgCumX += bg.dx;
-          hyb.bgCumY += bg.dy;
+        // (v6) 한 프레임만 튀는 값(반복 무뉘·오탐)에 속지 않게 최근 5프레임 중앙값만 쓴다
+        hyb.bgHist.push(bg.ok ? { dx: bg.dx, dy: bg.dy } : { dx: 0, dy: 0 });
+        if (hyb.bgHist.length > HYB.BG_MED) hyb.bgHist.shift();
+        const mdx = median(hyb.bgHist.map(h => h.dx));
+        const mdy = median(hyb.bgHist.map(h => h.dy));
+        if (mdx !== 0 || mdy !== 0) {
+          hyb.bgCumX += clamp(mdx, -HYB.BG_MAX_STEP, HYB.BG_MAX_STEP);
+          hyb.bgCumY += clamp(mdy, -HYB.BG_MAX_STEP, HYB.BG_MAX_STEP);
           hyb.bgHits++;
         }
         for (const tr of ai.tracks) {
